@@ -1,0 +1,744 @@
+{
+ "color": "",
+ "hide_template_name": false,
+ "image_data": "",
+ "template_name": "reSID Web Synth",
+ "keyboard_assignments": [
+  {
+   "color": "",
+   "disable": false,
+   "midi_channel": 0,
+   "semitones_transpose": 0,
+   "upper_key": 127,
+   "velocity_curve": null
+  }
+ ],
+ "pedal_assignments": {
+  "PedalAssign1": null,
+  "PedalAssign2": null,
+  "PedalExpression": {
+   "pedal_continuous_configuration": {
+    "configuration": {
+     "invert": false,
+     "swap_tip_ring": false
+    },
+    "mapping": {
+     "assignment": {
+      "cc": {
+       "midi_cc_number": 11,
+       "midi_channel": 0
+      }
+     },
+     "behaviour": {
+      "range": {
+       "max": 127,
+       "min": 0
+      }
+     }
+    }
+   }
+  },
+  "PedalSustain": {
+   "pedal_switch_configuration": {
+    "configuration": {
+     "invert": false
+    },
+    "mapping_ring": {
+     "assignment": {
+      "cc": {
+       "midi_cc_number": 65,
+       "midi_channel": 0
+      }
+     },
+     "behaviour": {
+      "gate": {
+       "off": 0,
+       "on": 127
+      }
+     }
+    },
+    "mapping_tip": {
+     "assignment": {
+      "cc": {
+       "midi_cc_number": 64,
+       "midi_channel": 0
+      }
+     },
+     "behaviour": {
+      "gate": {
+       "off": 0,
+       "on": 127
+      }
+     }
+    }
+   }
+  }
+ },
+ "touchstrip_assignments": {
+  "TouchStrip": {
+   "assignment": {
+    "cc": {
+     "midi_cc_number": 1,
+     "midi_channel": 0
+    }
+   },
+   "behaviour": {
+    "range": {
+     "max": 127,
+     "min": 0
+    }
+   }
+  }
+ },
+ "wheel_assignments": {
+  "Modulation": {
+   "assignment": {
+    "cc": {
+     "midi_cc_number": 1,
+     "midi_channel": 0
+    }
+   },
+   "behaviour": {
+    "range": {
+     "max": 127,
+     "min": 0
+    }
+   }
+  },
+  "Pitchbend": {
+   "assignment": {
+    "pitch_bend": {
+     "midi_channel": 0
+    }
+   },
+   "behaviour": {
+    "range": {
+     "max": 16383,
+     "min": 0
+    }
+   }
+  }
+ },
+ "pages": [
+  {
+   "buttons": [
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "WAVE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 112,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "FILTER",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 113,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "CHIP",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 114,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "QUALITY",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 115,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "VOICES",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 116,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "Red",
+     "custom_label": true,
+     "label": "MUTE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 117,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "CLEAN",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 118,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "FREE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 119,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    }
+   ],
+   "knobs": [
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "CUTOFF",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 14,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "RESO",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 15,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "ATTACK",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 16,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "DECAY",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 17,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "SUSTAIN",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 18,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "RELEASE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 19,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "PULSE W",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 20,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "VOLUME",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 21,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "buttons": [
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "WAVE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 112,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "FILTER",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 113,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "CHIP",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 114,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "QUALITY",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 115,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "VOICES",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 116,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "Red",
+     "custom_label": true,
+     "label": "MUTE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 117,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "CLEAN",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 118,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    },
+    {
+     "color": "White",
+     "custom_label": true,
+     "label": "FREE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 119,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "toggle": {
+        "off": 0,
+        "on": 127
+       }
+      }
+     }
+    }
+   ],
+   "knobs": [
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "PWM RATE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 22,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "PWM DEPTH",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 23,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "MOD",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 24,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "WAVE",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 25,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "FILTER",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 26,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "CHIP",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 27,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "VOICES",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 28,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    },
+    {
+     "custom_label": true,
+     "display_mode": "unipolar_int",
+     "label": "QUALITY",
+     "mapping": {
+      "assignment": {
+       "cc": {
+        "midi_cc_number": 29,
+        "midi_channel": 0
+       }
+      },
+      "behaviour": {
+       "absolute": {
+        "max": 127,
+        "min": 0
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

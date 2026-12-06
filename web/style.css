@@ -395,6 +395,8 @@ footer {
   border-bottom: 1px solid rgba(37, 43, 61, .65);
 }
 .map-intro b { color: var(--accent); font-weight: 600; }
+.map-intro a { color: var(--green); text-decoration: none; border-bottom: 1px dotted rgba(95, 227, 161, .5); }
+.map-intro a:hover { color: #a7ffd0; }
 
 #map-list {
   overflow: auto;

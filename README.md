@@ -85,6 +85,17 @@ Press **S61 PRESET** in the mapping panel to load a ready-made layout:
 | Top toggles CC112–118 | waveform cycle, filter mode, chip model, quality, polyphony, mute, CLEAN/RAW |
 | CC119 | free for your own mappings |
 
+### S61 screen labels
+
+The keyboard screen shows labels from the Kontrol's active MIDI Template, not
+from the web app — Web MIDI cannot send arbitrary text to the display. A
+matching template is included: [`s61/reSID-web-synth.kmt`](s61/reSID-web-synth.kmt).
+It names the knobs (`CUTOFF`, `RESO`, `ATTACK`, …) and buttons (`WAVE`,
+`FILTER`, `MUTE`, …). Import it via **SHIFT + BROWSER → Import** (firmware
+1.7.6+ and NI Hardware Connection Service required), or rename controls
+on-device via **SETTINGS MIDI → Edit → Rename**. See
+[`s61/README.md`](s61/README.md) for details.
+
 ## Build
 
 Requires [Emscripten](https://emscripten.org/) and the reSID submodule.
@@ -123,6 +134,7 @@ GitHub Pages serves the `gh-pages` branch. After changing anything under
 - `src/siddefs.h` — emscripten-specific reSID config (constexpr `<cmath>` is
   not available in libc++, so filter coefficients are initialized at startup)
 - `web/` — UI, Web MIDI, Web Audio, prebuilt WASM
+- `s61/` — Kontrol S61 MK3 MIDI template with screen labels
 
 ## License
 
