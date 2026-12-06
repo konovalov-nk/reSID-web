@@ -10,12 +10,13 @@ Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 ## Features
 
 - real SID emulation in the browser (reSID 1.0-pre1, WebAssembly)
-- 3 voices with voice stealing, per-voice ADSR and velocity-sensitive sustain
+- 3 / 6 / 9 / 12 voices (1–4 SID instances) with voice stealing, per-voice ADSR and velocity-sensitive sustain
 - saw / triangle / pulse / noise and combined waveforms
 - shared resonant filter, LP/BP/HP/off, 6581 or 8580 model
 - PWM LFO, pitch bend, mod wheel → filter cutoff
 - Web MIDI input (auto-selects KONTROL / KOMPLETE keyboards) and computer keyboard
-- MIDI learn: map knobs (CC) and buttons (notes) to any parameter, saved in the browser
+- MIDI learn: map knobs (CC) and buttons (notes) to any parameter, multiple controls per parameter, saved in the browser
+- built-in **Kontrol S61 preset**: CC14–21 → filter + envelope, CC22–29 → the rest, CC112–117 → switches
 - oscilloscope + live voice display
 
 ## Run locally
@@ -47,16 +48,27 @@ release its MIDI input and reload the page. The computer keyboard always works.
 Click **MAP** in the header, press **LEARN** next to a parameter, then move a
 knob or press a button on the controller. Mappings are stored in
 `localStorage`, so they survive reloads. Both CC and note messages are
-supported.
+supported, and one parameter can have several controls.
 
-For discrete parameters (waveform, filter mode, chip model, quality) a CC
-mapping can work in two modes:
+For discrete parameters (waveform, filter mode, chip model, quality,
+polyphony) a CC mapping can work in two modes:
 
 - **ABS** — the CC value selects an option across its range (good for knobs);
 - **STEP** — each press advances to the next option (good for buttons).
 
 Note messages always use **STEP**. Clear one mapping with `×` or everything
 with **CLEAR ALL**.
+
+### Kontrol S61 MK3 preset
+
+Press **S61 PRESET** in the mapping panel to load a ready-made layout:
+
+| Controls | Assignment |
+| --- | --- |
+| Knobs CC14–21 | cutoff, resonance, attack, decay, sustain, release, pulse width, volume |
+| Knobs CC22–29 | PWM rate, PWM depth, mod→cutoff, waveform, filter mode, chip model, polyphony, quality |
+| Top toggles CC112–117 | waveform cycle, filter mode, chip model, quality, polyphony, mute |
+| CC118–119 | free for your own mappings |
 
 ## Build
 

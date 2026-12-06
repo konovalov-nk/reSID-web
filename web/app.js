@@ -6,7 +6,8 @@ import createReSID from './resid.js';
 const P_WAVEFORM = 0, P_PW = 1, P_ATTACK = 2, P_DECAY = 3, P_SUSTAIN = 4,
       P_RELEASE = 5, P_CUTOFF = 6, P_RESONANCE = 7, P_VOLUME = 8,
       P_FILTER_MODE = 9, P_MODEL = 10, P_PWM_RATE = 11, P_PWM_DEPTH = 12,
-      P_QUALITY = 13, P_MOD_WHEEL = 14;
+      P_QUALITY = 13, P_MOD_WHEEL = 14, P_POLYPHONY = 15;
+const MAX_VOICES = 12;
 
 const WAVES = [
   { value: 0x10, label: 'TRI' },
@@ -43,6 +44,7 @@ const state = {
   [P_PWM_DEPTH]: 25,
   [P_QUALITY]: 2,
   [P_MOD_WHEEL]: 0,
+  [P_POLYPHONY]: 6,
 };
 
 let module = null;
@@ -252,6 +254,20 @@ addSegmented(out, P_QUALITY, 'QUALITY', [
   applyParam(P_QUALITY);
 });
 
+/* ----- POLYPHONY -------------------------------------------------- */
+const poly = addGroup('POLYPHONY');
+addSegmented(poly, P_POLYPHONY, 'POLYPHONY', [
+  { value: 3, label: '3 · 1 SID' },
+  { value: 6, label: '6 · 2 SID' },
+  { value: 9, label: '9 · 3 SID' },
+  { value: 12, label: '12 · 4 SID' },
+], state[P_POLYPHONY], (value) => {
+  state[P_POLYPHONY] = value;
+  clearPressedState();
+  applyParam(P_POLYPHONY);
+  updateVoiceSlots();
+});
+
 /* ------------------------------------------------------------------ */
 /*  Piano                                                             */
 /* ------------------------------------------------------------------ */
@@ -364,26 +380,43 @@ window.addEventListener('blur', panic);
 /* ------------------------------------------------------------------ */
 /*  MIDI mapping / learn                                              */
 /* ------------------------------------------------------------------ */
-const MAP_KEY = 'resid.midiMap.v1';
-let mappings = {};
+const MAP_KEY = 'resid.midiMap.v2';
+const MAP_KEY_V1 = 'resid.midiMap.v1';
+let mappings = {}; // paramId -> array of { type, number, mode }
 let learnParam = null;
 const ccLastValue = new Map();
 
+function validMapping(m) {
+  return m && (m.type === 'cc' || m.type === 'note')
+    && Number.isInteger(m.number) && m.number >= 0 && m.number <= 127;
+}
+
 function loadMappings() {
   try {
+    let data = null;
     const raw = localStorage.getItem(MAP_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    for (const [id, m] of Object.entries(data)) {
+    if (raw) {
+      data = JSON.parse(raw);
+    } else {
+      const oldRaw = localStorage.getItem(MAP_KEY_V1);
+      if (oldRaw) {
+        const old = JSON.parse(oldRaw);
+        data = {};
+        for (const [id, m] of Object.entries(old)) data[id] = [m];
+      }
+    }
+    if (!data) return;
+
+    for (const [id, value] of Object.entries(data)) {
       const paramId = Number(id);
-      if (!paramMeta[paramId] || !m) continue;
-      if (m.type !== 'cc' && m.type !== 'note') continue;
-      if (!Number.isInteger(m.number) || m.number < 0 || m.number > 127) continue;
-      mappings[paramId] = {
+      if (!paramMeta[paramId]) continue;
+      const list = Array.isArray(value) ? value : [value];
+      const clean = list.filter(validMapping).map((m) => ({
         type: m.type,
         number: m.number,
         mode: m.mode === 'step' ? 'step' : 'abs',
-      };
+      }));
+      if (clean.length) mappings[paramId] = clean;
     }
   } catch (err) {
     console.warn('MIDI map load:', err);
@@ -398,33 +431,57 @@ function saveMappings() {
   }
 }
 
+function mappingCount() {
+  let count = 0;
+  for (const list of Object.values(mappings)) count += list.length;
+  return count;
+}
+
 function findMapping(type, number) {
-  for (const [id, m] of Object.entries(mappings)) {
-    if (m.type === type && m.number === number) return { id: Number(id), ...m };
+  for (const [id, list] of Object.entries(mappings)) {
+    for (const m of list) {
+      if (m.type === type && m.number === number) {
+        return { paramId: Number(id), mapping: m };
+      }
+    }
   }
   return null;
 }
 
-function bindMapping(paramId, type, number) {
-  for (const [id, m] of Object.entries(mappings)) {
-    if (m.type === type && m.number === number && Number(id) !== paramId) {
-      delete mappings[id];
-    }
+function removeControlEverywhere(type, number) {
+  for (const [id, list] of Object.entries(mappings)) {
+    const filtered = list.filter((m) => !(m.type === type && m.number === number));
+    if (filtered.length) mappings[Number(id)] = filtered;
+    else delete mappings[Number(id)];
   }
+}
+
+function bindMapping(paramId, type, number) {
+  removeControlEverywhere(type, number);
   const discrete = paramMeta[paramId].kind === 'discrete';
-  mappings[paramId] = {
+  const mapping = {
     type,
     number,
     mode: discrete && type === 'note' ? 'step' : 'abs',
   };
+  if (!mappings[paramId]) mappings[paramId] = [];
+  mappings[paramId].push(mapping);
   learnParam = null;
+  saveMappings();
+  renderMapPanel();
+  return mapping;
+}
+
+function unbindMapping(paramId, mapping) {
+  const list = (mappings[paramId] || []).filter((m) => m !== mapping);
+  if (list.length) mappings[paramId] = list;
+  else delete mappings[paramId];
   saveMappings();
   renderMapPanel();
 }
 
-function applyMapped(paramId, value, type) {
+function applyMapped(paramId, value, type, mapping) {
   const meta = paramMeta[paramId];
-  const mapping = mappings[paramId];
   if (!meta || !mapping) return;
 
   if (meta.kind === 'continuous') {
@@ -460,11 +517,54 @@ function applyMapped(paramId, value, type) {
   }
 }
 
+const S61_PRESET = [
+  // first 8 knobs: filter + envelope + the most audible stuff
+  [P_CUTOFF, 'cc', 14, 'abs'],
+  [P_RESONANCE, 'cc', 15, 'abs'],
+  [P_ATTACK, 'cc', 16, 'abs'],
+  [P_DECAY, 'cc', 17, 'abs'],
+  [P_SUSTAIN, 'cc', 18, 'abs'],
+  [P_RELEASE, 'cc', 19, 'abs'],
+  [P_PW, 'cc', 20, 'abs'],
+  [P_VOLUME, 'cc', 21, 'abs'],
+  // second 8 knobs: secondary parameters
+  [P_PWM_RATE, 'cc', 22, 'abs'],
+  [P_PWM_DEPTH, 'cc', 23, 'abs'],
+  [P_MOD_WHEEL, 'cc', 24, 'abs'],
+  [P_WAVEFORM, 'cc', 25, 'abs'],
+  [P_FILTER_MODE, 'cc', 26, 'abs'],
+  [P_MODEL, 'cc', 27, 'abs'],
+  [P_POLYPHONY, 'cc', 28, 'abs'],
+  [P_QUALITY, 'cc', 29, 'abs'],
+  // top row: switches (also some duplicates of the knobs)
+  [P_WAVEFORM, 'cc', 112, 'step'],
+  [P_FILTER_MODE, 'cc', 113, 'step'],
+  [P_MODEL, 'cc', 114, 'step'],
+  [P_QUALITY, 'cc', 115, 'step'],
+  [P_POLYPHONY, 'cc', 116, 'step'],
+  [P_VOLUME, 'cc', 117, 'abs'], // mute button (0 / 15)
+];
+
+function applyS61Preset() {
+  if (Object.keys(mappings).length && !window.confirm(
+    'Заменить текущие маппинги пресетом Kontrol S61 MK3?'
+  )) return;
+
+  mappings = {};
+  for (const [id, type, number, mode] of S61_PRESET) {
+    if (!mappings[id]) mappings[id] = [];
+    mappings[id].push({ type, number, mode });
+  }
+  learnParam = null;
+  saveMappings();
+  renderMapPanel();
+}
+
 const MAP_ORDER = [
   P_WAVEFORM, P_PW, P_PWM_RATE, P_PWM_DEPTH,
   P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE,
   P_CUTOFF, P_RESONANCE, P_MOD_WHEEL, P_FILTER_MODE,
-  P_VOLUME, P_MODEL, P_QUALITY,
+  P_VOLUME, P_POLYPHONY, P_MODEL, P_QUALITY,
 ];
 
 function renderMapPanel() {
@@ -480,33 +580,31 @@ function renderMapPanel() {
 
     row.appendChild(el('span', 'map-name', meta.label));
     const bind = el('div', 'map-bind');
-    const mapping = mappings[meta.id];
+    const bindings = mappings[meta.id] || [];
 
-    if (mapping) {
-      bind.appendChild(el('span', 'map-badge',
-        `${mapping.type === 'cc' ? 'CC' : 'NOTE'} ${mapping.number}`));
+    if (bindings.length) {
+      for (const mapping of bindings) {
+        bind.appendChild(el('span', 'map-badge',
+          `${mapping.type === 'cc' ? 'CC' : 'NOTE'} ${mapping.number}`));
 
-      if (meta.kind === 'discrete' && mapping.type === 'cc') {
-        const modeBtn = el('button', 'map-small', mapping.mode === 'step' ? 'STEP' : 'ABS');
-        modeBtn.type = 'button';
-        modeBtn.title = 'ABS — значение CC, STEP — переключение по нажатию';
-        modeBtn.addEventListener('click', () => {
-          mapping.mode = mapping.mode === 'step' ? 'abs' : 'step';
-          saveMappings();
-          renderMapPanel();
-        });
-        bind.appendChild(modeBtn);
+        if (meta.kind === 'discrete' && mapping.type === 'cc') {
+          const modeBtn = el('button', 'map-small', mapping.mode === 'step' ? 'STEP' : 'ABS');
+          modeBtn.type = 'button';
+          modeBtn.title = 'ABS — значение CC, STEP — переключение по нажатию';
+          modeBtn.addEventListener('click', () => {
+            mapping.mode = mapping.mode === 'step' ? 'abs' : 'step';
+            saveMappings();
+            renderMapPanel();
+          });
+          bind.appendChild(modeBtn);
+        }
+
+        const clearBtn = el('button', 'map-small map-clear-one', '×');
+        clearBtn.type = 'button';
+        clearBtn.title = 'Убрать маппинг';
+        clearBtn.addEventListener('click', () => unbindMapping(meta.id, mapping));
+        bind.appendChild(clearBtn);
       }
-
-      const clearBtn = el('button', 'map-small map-clear-one', '×');
-      clearBtn.type = 'button';
-      clearBtn.title = 'Убрать маппинг';
-      clearBtn.addEventListener('click', () => {
-        delete mappings[meta.id];
-        saveMappings();
-        renderMapPanel();
-      });
-      bind.appendChild(clearBtn);
     } else {
       bind.appendChild(el('span', 'map-empty', '—'));
     }
@@ -525,7 +623,7 @@ function renderMapPanel() {
     list.appendChild(row);
   }
 
-  const count = Object.keys(mappings).length;
+  const count = mappingCount();
   $('#map-status').textContent = learnParam !== null
     ? `${paramMeta[learnParam].label}: двигай крутилку или жми кнопку`
     : (count ? `${count} mapped` : 'нажми LEARN у параметра');
@@ -559,6 +657,7 @@ $('#map-clear').addEventListener('click', () => {
   saveMappings();
   renderMapPanel();
 });
+$('#map-preset').addEventListener('click', applyS61Preset);
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !mapOverlay.classList.contains('hidden')) closeMap();
 });
@@ -576,8 +675,8 @@ function handleMidi(event) {
   if (learnParam !== null) {
     if (cmd === 0xb0) {
       const learned = learnParam;
-      bindMapping(learned, 'cc', data[1]);
-      applyMapped(learned, data[2], 'cc');
+      const learnedMapping = bindMapping(learned, 'cc', data[1]);
+      applyMapped(learned, data[2], 'cc', learnedMapping);
       return;
     }
     if (isNoteOn) {
@@ -596,7 +695,7 @@ function handleMidi(event) {
     }
     const mapped = findMapping('cc', cc);
     if (mapped) {
-      applyMapped(mapped.id, value, 'cc');
+      applyMapped(mapped.paramId, value, 'cc', mapped.mapping);
       return;
     }
     if (cc === 1) {
@@ -614,7 +713,7 @@ function handleMidi(event) {
   if (isNoteOn) {
     const mapped = findMapping('note', data[1]);
     if (mapped) {
-      applyMapped(mapped.id, data[2], 'note');
+      applyMapped(mapped.paramId, data[2], 'note', mapped.mapping);
       return;
     }
     press(data[1], data[2]);
@@ -772,7 +871,7 @@ async function boot() {
     });
     if (ctx.state !== 'running') await ctx.resume();
 
-    module._sid_init(Math.round(ctx.sampleRate), state[P_MODEL]);
+    module._sid_init(Math.round(ctx.sampleRate), state[P_MODEL], state[P_POLYPHONY]);
     applyAllParams();
 
     const processor = ctx.createScriptProcessor(512, 0, 1);
@@ -826,7 +925,17 @@ startButton.addEventListener('click', boot);
 const scope = $('#scope');
 const scopeCtx = scope.getContext('2d');
 const scopeData = new Uint8Array(2048);
-let lastVoices = [-2, -2, -2];
+
+const voicesEl = $('#voices');
+const voiceSlots = [];
+for (let i = 0; i < MAX_VOICES; i++) {
+  const node = el('span', 'voice', `V${i + 1} —`);
+  node.id = `voice-${i}`;
+  voicesEl.appendChild(node);
+  voiceSlots.push(node);
+}
+
+let lastVoices = Array(MAX_VOICES).fill(-2);
 let scopeW = 0, scopeH = 0;
 
 function resizeScope() {
@@ -841,16 +950,30 @@ function resizeScope() {
 }
 window.addEventListener('resize', resizeScope);
 
+function updateVoiceSlots() {
+  const count = Number(state[P_POLYPHONY]) || 6;
+  voiceSlots.forEach((node, i) => {
+    node.style.display = i < count ? '' : 'none';
+  });
+  lastVoices.fill(-2);
+}
+updateVoiceSlots();
+
 function updateVoices() {
   if (!module) return;
-  const names = [];
-  for (let v = 0; v < 3; v++) {
-    names.push(module._sid_voice_note(v));
+  const names = new Array(MAX_VOICES);
+  for (let v = 0; v < MAX_VOICES; v++) {
+    names[v] = module._sid_voice_note(v);
   }
-  if (names[0] === lastVoices[0] && names[1] === lastVoices[1] && names[2] === lastVoices[2]) return;
+  let changed = false;
+  for (let v = 0; v < MAX_VOICES; v++) {
+    if (names[v] !== lastVoices[v]) { changed = true; break; }
+  }
+  if (!changed) return;
   lastVoices = names;
   names.forEach((note, v) => {
-    const node = document.getElementById(`voice-${v}`);
+    const node = voiceSlots[v];
+    if (!node) return;
     if (note >= 0) {
       node.textContent = `V${v + 1} ${noteName(note)}`;
       node.classList.add('on');
