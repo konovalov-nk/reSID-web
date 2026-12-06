@@ -93,8 +93,9 @@ matching template is included: [`s61/reSID-web-synth.kmt`](s61/reSID-web-synth.k
 It names the knobs (`CUTOFF`, `RESO`, `ATTACK`, …) and buttons (`WAVE`,
 `FILTER`, `MUTE`, …). Import it via **SHIFT + BROWSER → Import** (firmware
 1.7.6+ and NI Hardware Connection Service required), or rename controls
-on-device via **SETTINGS MIDI → Edit → Rename**. See
-[`s61/README.md`](s61/README.md) for details.
+on-device via **SETTINGS MIDI → Edit → Rename**. On Linux, HCS is not
+available; use the on-device rename (no computer needed), or import the file
+once on Windows/macOS. See [`s61/README.md`](s61/README.md) for details.
 
 ## Build
 

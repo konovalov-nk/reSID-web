@@ -52,3 +52,26 @@ re-run the script if you want a different layout.
   display mode on the keyboard if you prefer percentages or bipolar values.
 - Dynamic parameter names per preset are an NKS/DAW integration feature, not
   something plain Web MIDI can do. MIDI-template labels are static.
+
+## Linux (Arch, etc.)
+
+The keyboard itself is USB class-compliant and works fine with ALSA /
+PipeWire and Web MIDI. The problem is only the **NI Hardware Connection
+Service**, which is a Windows/macOS application: Native Access and HCS have
+no Linux builds, so the **Import/Export** menu item does not appear and a
+`.kmt` cannot be loaded directly from Linux.
+
+You do not need it for labels:
+
+- The factory **Default MIDI Template** already has the CC layout
+  (`CC14–21`, `CC22–29`, buttons `CC112–119`). Just rename the controls
+  on-device as described above; this needs no computer at all.
+- If you want to use the exact `.kmt` from this repository, import it once
+  from a Windows or macOS machine; the template is stored on the keyboard and
+  remains available on Linux afterwards.
+- Wine is not a practical solution: HCS talks to the USB device through a
+  Windows service/driver layer, and even if Native Access installs, the
+  hardware connection is usually the part that breaks. A Windows VM with USB
+  passthrough is more likely to work, but is overkill for 24 labels.
+- Firmware updates also go through Native Access/HCS, so if the keyboard is
+  still on an old firmware, update it once on Windows/macOS.
