@@ -1,4 +1,8 @@
 import createReSID from './resid.js';
+import {
+  parseMidiFile, writeMidiFile, generateClip,
+  SCALES, PROGRESSIONS, GENERATOR_PATTERNS, progressionFamily,
+} from './midi.js';
 
 /* ------------------------------------------------------------------ */
 /*  Engine parameter ids (must match src/sid_synth.cpp)                */
@@ -48,6 +52,72 @@ const state = {
   [P_COMBO_FIX]: 1,
 };
 
+const DEFAULT_STATE = { ...state };
+
+const FACTORY_PRESETS = [
+  { name: 'Init', state: { ...DEFAULT_STATE } },
+  {
+    name: 'Pulse Bass',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x40, [P_PW]: 30,
+      [P_ATTACK]: 0, [P_DECAY]: 7, [P_SUSTAIN]: 11, [P_RELEASE]: 4,
+      [P_CUTOFF]: 650, [P_RESONANCE]: 9, [P_PWM_RATE]: 0.20, [P_PWM_DEPTH]: 10,
+    },
+  },
+  {
+    name: 'Saw Lead',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x20, [P_PW]: 50,
+      [P_ATTACK]: 0, [P_DECAY]: 8, [P_SUSTAIN]: 13, [P_RELEASE]: 6,
+      [P_CUTOFF]: 1500, [P_RESONANCE]: 8, [P_PWM_DEPTH]: 0,
+    },
+  },
+  {
+    name: 'Tri Pad',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x10,
+      [P_ATTACK]: 7, [P_DECAY]: 11, [P_SUSTAIN]: 14, [P_RELEASE]: 11,
+      [P_CUTOFF]: 1100, [P_RESONANCE]: 6, [P_PWM_DEPTH]: 0,
+      [P_POLYPHONY]: 9,
+    },
+  },
+  {
+    name: 'C64 Pluck',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x40, [P_PW]: 50,
+      [P_ATTACK]: 0, [P_DECAY]: 6, [P_SUSTAIN]: 8, [P_RELEASE]: 4,
+      [P_CUTOFF]: 1000, [P_RESONANCE]: 10,
+      [P_PWM_RATE]: 0.60, [P_PWM_DEPTH]: 25,
+    },
+  },
+  {
+    name: 'Clean Chords',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x60, [P_PW]: 50,
+      [P_ATTACK]: 2, [P_DECAY]: 9, [P_SUSTAIN]: 12, [P_RELEASE]: 8,
+      [P_CUTOFF]: 1250, [P_RESONANCE]: 7, [P_PWM_RATE]: 0.25, [P_PWM_DEPTH]: 15,
+      [P_POLYPHONY]: 12,
+    },
+  },
+  {
+    name: 'Noise Hit',
+    state: {
+      ...DEFAULT_STATE, [P_WAVEFORM]: 0x80,
+      [P_ATTACK]: 0, [P_DECAY]: 5, [P_SUSTAIN]: 0, [P_RELEASE]: 3,
+      [P_CUTOFF]: 1800, [P_RESONANCE]: 4, [P_PWM_DEPTH]: 0,
+      [P_POLYPHONY]: 3,
+    },
+  },
+  {
+    name: '8580 Poly',
+    state: {
+      ...DEFAULT_STATE, [P_MODEL]: 1, [P_WAVEFORM]: 0x50, [P_PW]: 45,
+      [P_ATTACK]: 1, [P_DECAY]: 9, [P_SUSTAIN]: 12, [P_RELEASE]: 7,
+      [P_CUTOFF]: 1200, [P_RESONANCE]: 8, [P_POLYPHONY]: 12,
+    },
+  },
+];
+
 let module = null;
 let ctx = null;
 let analyser = null;
@@ -70,6 +140,123 @@ function applyParam(id) {
 function applyAllParams() {
   for (const key of Object.keys(state)) applyParam(Number(key));
 }
+
+/* ------------------------------------------------------------------ */
+/*  Sound presets                                                     */
+/* ------------------------------------------------------------------ */
+const PRESET_KEY = 'resid.presets.v1';
+let userPresets = [];
+
+function loadUserPresets() {
+  try {
+    const raw = localStorage.getItem(PRESET_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (Array.isArray(data)) {
+      userPresets = data.filter((p) => p && p.name && p.state && typeof p.state === 'object');
+    }
+  } catch (err) {
+    console.warn('Preset load:', err);
+  }
+}
+
+function saveUserPresets() {
+  try {
+    localStorage.setItem(PRESET_KEY, JSON.stringify(userPresets));
+  } catch (err) {
+    console.warn('Preset save:', err);
+  }
+}
+
+function applyPresetState(preset) {
+  if (!preset || !preset.state) return;
+  if (typeof stopSequencer === 'function') stopSequencer();
+  panic();
+
+  for (const id of Object.keys(paramMeta).map(Number)) {
+    if (!(id in preset.state)) continue;
+    state[id] = preset.state[id];
+    paramMeta[id].setUi(state[id]);
+  }
+  applyAllParams();
+  if (typeof updateVoiceSlots === 'function') updateVoiceSlots();
+
+  $('#preset-status').textContent = `loaded: ${preset.name}`;
+  closePreset();
+}
+
+function presetRow(preset, isUser) {
+  const row = el('div', 'map-row');
+  row.appendChild(el('span', 'map-name', preset.name));
+  const bind = el('div', 'map-bind');
+  bind.appendChild(el('span', 'map-badge', isUser ? 'USER' : 'FACTORY'));
+
+  const load = el('button', 'map-small learn', 'LOAD');
+  load.type = 'button';
+  load.addEventListener('click', () => applyPresetState(preset));
+  bind.appendChild(load);
+
+  if (isUser) {
+    const del = el('button', 'map-small map-clear-one', '×');
+    del.type = 'button';
+    del.title = 'Удалить пресет';
+    del.addEventListener('click', () => {
+      userPresets = userPresets.filter((p) => p !== preset);
+      saveUserPresets();
+      renderPresetList();
+    });
+    bind.appendChild(del);
+  }
+
+  row.appendChild(bind);
+  return row;
+}
+
+function renderPresetList() {
+  const list = $('#preset-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const p of FACTORY_PRESETS) list.appendChild(presetRow(p, false));
+  for (const p of userPresets) list.appendChild(presetRow(p, true));
+  $('#preset-status').textContent = `${FACTORY_PRESETS.length} factory + ${userPresets.length} user`;
+}
+
+function openPreset() {
+  $('#preset-overlay').classList.remove('hidden');
+  renderPresetList();
+}
+
+function closePreset() {
+  $('#preset-overlay').classList.add('hidden');
+}
+
+$('#preset-open').addEventListener('click', () => {
+  if (typeof closeMap === 'function') closeMap();
+  openPreset();
+});
+$('#preset-close').addEventListener('click', closePreset);
+$('#preset-overlay').addEventListener('click', (e) => {
+  if (e.target === $('#preset-overlay')) closePreset();
+});
+
+$('#preset-save').addEventListener('click', () => {
+  const input = $('#preset-name');
+  const base = input.value.trim() || `Preset ${userPresets.length + 1}`;
+  let name = base;
+  let n = 2;
+  while (userPresets.some((p) => p.name === name)) name = `${base} ${n++}`;
+  userPresets.push({ name, state: { ...state } });
+  saveUserPresets();
+  input.value = '';
+  renderPresetList();
+  $('#preset-status').textContent = `saved: ${name}`;
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#preset-overlay').classList.contains('hidden')) closePreset();
+});
+
+loadUserPresets();
 
 /* ------------------------------------------------------------------ */
 /*  Controls                                                          */
@@ -251,6 +438,7 @@ addSegmented(out, P_MODEL, 'CHIP MODEL', [
   { value: 1, label: 'MOS 8580' },
 ], state[P_MODEL], (value) => {
   state[P_MODEL] = value;
+  if (seq.playing) stopSequencer();
   clearPressedState();
   applyParam(P_MODEL);
 });
@@ -272,6 +460,7 @@ addSegmented(poly, P_POLYPHONY, 'POLYPHONY', [
   { value: 12, label: '12 · 4 SID' },
 ], state[P_POLYPHONY], (value) => {
   state[P_POLYPHONY] = value;
+  if (seq.playing) stopSequencer();
   clearPressedState();
   applyParam(P_POLYPHONY);
   updateVoiceSlots();
@@ -654,8 +843,13 @@ function closeMap() {
 }
 
 $('#map-open').addEventListener('click', () => {
-  if (mapOverlay.classList.contains('hidden')) openMap();
-  else closeMap();
+  if (mapOverlay.classList.contains('hidden')) {
+    closePreset();
+    closeGenerator();
+    openMap();
+  } else {
+    closeMap();
+  }
 });
 $('#map-close').addEventListener('click', closeMap);
 mapOverlay.addEventListener('click', (e) => {
@@ -861,6 +1055,652 @@ window.addEventListener('keyup', (e) => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  Sequencer + backing track                                         */
+/* ------------------------------------------------------------------ */
+const SEQ_LOW = 36;       // C2
+const SEQ_HIGH = 84;      // C6
+const SEQ_ROWS = SEQ_HIGH - SEQ_LOW + 1;
+const SEQ_GUTTER = 34;
+const SEQ_MIN_CELL = 14;
+const SEQ_CHUNK = 64;
+
+let engineSamples = 0;
+let masterGain = null;
+let backingGain = null;
+let backingBuffer = null;
+let backingSource = null;
+let backingPlaying = false;
+let seqLayout = { width: 0, height: 0, cellW: 20, rowH: 7, gutter: SEQ_GUTTER };
+
+const seq = {
+  slots: [0, 1, 2, 3].map((i) => ({
+    name: String.fromCharCode(65 + i),
+    notes: [],
+    length: 16,
+  })),
+  active: 0,
+  bpm: 120,
+  loop: true,
+  playing: false,
+  cursor: 0,
+  events: [],
+  nextEvent: 0,
+  loopSamples: 0,
+  samplesPerStep: 0,
+  held: new Set(),
+  dirty: true,
+  lastStep: -1,
+};
+
+function activeClip() {
+  return seq.slots[seq.active];
+}
+
+const SEQ_STORE_KEY = 'resid.sequencer.v1';
+
+function loadSeqState() {
+  try {
+    const raw = localStorage.getItem(SEQ_STORE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.slots)) return;
+    data.slots.forEach((s, i) => {
+      if (!s || !seq.slots[i]) return;
+      const length = [16, 32, 64].includes(Number(s.length)) ? Number(s.length) : 16;
+      const notes = Array.isArray(s.notes) ? s.notes : [];
+      seq.slots[i].length = length;
+      seq.slots[i].notes = notes
+        .map((n) => ({
+          step: Number(n.step),
+          pitch: Number(n.pitch),
+          length: Number(n.length) || 1,
+          velocity: Number(n.velocity) || 100,
+        }))
+        .filter((n) => Number.isFinite(n.step) && Number.isFinite(n.pitch)
+          && n.step >= 0 && n.step < length && n.pitch >= 0 && n.pitch <= 127)
+        .map((n) => ({
+          ...n,
+          step: Math.round(n.step),
+          pitch: Math.round(n.pitch),
+          length: Math.max(1, Math.min(Math.round(n.length), length - Math.round(n.step))),
+          velocity: Math.max(1, Math.min(127, Math.round(n.velocity))),
+        }))
+        .sort((a, b) => a.step - b.step || a.pitch - b.pitch);
+    });
+    const active = Number(data.active);
+    if (Number.isInteger(active) && active >= 0 && active < seq.slots.length) seq.active = active;
+    seq.bpm = clamp(Number(data.bpm) || 120, 40, 240);
+    $('#seq-bpm').value = seq.bpm;
+  } catch (err) {
+    console.warn('Sequencer state load:', err);
+  }
+}
+
+function saveSeqState() {
+  try {
+    localStorage.setItem(SEQ_STORE_KEY, JSON.stringify({
+      active: seq.active,
+      bpm: seq.bpm,
+      slots: seq.slots.map((s) => ({ length: s.length, notes: s.notes })),
+    }));
+  } catch (err) {
+    console.warn('Sequencer state save:', err);
+  }
+}
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+const seqCanvas = $('#seq-canvas');
+const seqDraw = seqCanvas.getContext('2d');
+const seqPlayBtn = $('#seq-play');
+
+function setSeqStatus(text) {
+  $('#seq-status').textContent = text;
+}
+
+function updateTransportUI() {
+  seqPlayBtn.textContent = seq.playing ? '■ STOP' : '▶ PLAY';
+  seqPlayBtn.classList.toggle('playing', seq.playing);
+  const slot = activeClip();
+  const step = seq.playing
+    ? Math.min(slot.length, 1 + Math.floor(seq.cursor / Math.max(1, seq.samplesPerStep)))
+    : 1;
+  $('#seq-position').textContent = `${step} / ${slot.length}`;
+}
+
+function refreshSeqUI() {
+  const slot = activeClip();
+  document.querySelectorAll('#seq-slots button').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.slot) === seq.active);
+  });
+  const steps = $('#seq-steps');
+  if (steps && steps.value !== String(slot.length)) steps.value = String(slot.length);
+  setSeqStatus(slot.notes.length
+    ? `slot ${slot.name} · ${slot.notes.length} notes · ${slot.length} steps`
+    : `slot ${slot.name} пуст`);
+  updateTransportUI();
+  seq.dirty = true;
+}
+
+function releaseSeqHeld() {
+  if (module) {
+    for (const pitch of seq.held) module._sid_note_off(pitch);
+  }
+  seq.held.clear();
+}
+
+function stopSequencer() {
+  releaseSeqHeld();
+  seq.playing = false;
+  seq.cursor = 0;
+  seq.events = [];
+  seq.nextEvent = 0;
+  seq.lastStep = -1;
+  if ($('#backing-sync') && $('#backing-sync').checked) stopBacking();
+  updateTransportUI();
+  seq.dirty = true;
+}
+
+function buildSeqEvents(slot) {
+  const spb = seq.samplesPerStep;
+  const events = [];
+  for (const n of slot.notes) {
+    if (n.pitch < 0 || n.pitch > 127) continue;
+    const step = clamp(Math.round(n.step), 0, slot.length - 1);
+    const len = clamp(Math.round(n.length || 1), 1, slot.length - step);
+    const at = Math.round(step * spb);
+    const off = Math.round((step + len) * spb);
+    events.push({ at: off, type: 'off', pitch: n.pitch });
+    events.push({
+      at,
+      type: 'on',
+      pitch: n.pitch,
+      velocity: clamp(Math.round(n.velocity ?? 100), 1, 127),
+    });
+  }
+  events.sort((a, b) => a.at - b.at || (a.type === 'off' ? -1 : 1));
+  return events;
+}
+
+function rebuildSequenceEvents() {
+  if (!seq.playing) return;
+  releaseSeqHeld();
+  seq.events = buildSeqEvents(activeClip());
+  seq.nextEvent = 0;
+  while (seq.nextEvent < seq.events.length && seq.events[seq.nextEvent].at < seq.cursor) {
+    seq.nextEvent++;
+  }
+}
+
+function processSequencerChunk(chunk) {  if (!seq.playing) return;
+  const target = seq.cursor + chunk;
+  while (seq.nextEvent < seq.events.length && seq.events[seq.nextEvent].at < target) {
+    const ev = seq.events[seq.nextEvent++];
+    if (ev.type === 'on') {
+      module._sid_note_on(ev.pitch, ev.velocity);
+      seq.held.add(ev.pitch);
+    } else {
+      module._sid_note_off(ev.pitch);
+      seq.held.delete(ev.pitch);
+    }
+  }
+  seq.cursor += chunk;
+
+  if (seq.cursor >= seq.loopSamples) {
+    if (seq.loop) {
+      releaseSeqHeld();
+      seq.cursor -= seq.loopSamples;
+      if (seq.cursor < 0) seq.cursor = 0;
+      seq.nextEvent = 0;
+    } else {
+      stopSequencer();
+    }
+  }
+}
+
+function startSequencer() {
+  if (!module || !ctx) {
+    setSeqStatus('сначала включи звук');
+    return;
+  }
+  const slot = activeClip();
+  if (!slot.notes.length) {
+    setSeqStatus(`slot ${slot.name} пуст`);
+    return;
+  }
+  stopSequencer();
+  seq.bpm = clamp(Number($('#seq-bpm').value) || 120, 40, 240);
+  seq.loop = $('#seq-loop').checked;
+  seq.samplesPerStep = (60 / seq.bpm) * ctx.sampleRate / 4;
+  seq.loopSamples = Math.max(1, Math.round(slot.length * seq.samplesPerStep));
+  seq.events = buildSeqEvents(slot);
+  seq.cursor = 0;
+  seq.nextEvent = 0;
+  seq.lastStep = -1;
+  seq.playing = true;
+  if ($('#backing-sync').checked) startBacking();
+  updateTransportUI();
+  setSeqStatus(`playing ${slot.name} · ${slot.notes.length} notes`);
+  seq.dirty = true;
+}
+
+$('#seq-play').addEventListener('click', () => {
+  if (seq.playing) stopSequencer();
+  else startSequencer();
+});
+
+$('#seq-bpm').addEventListener('change', () => {
+  seq.bpm = clamp(Number($('#seq-bpm').value) || 120, 40, 240);
+  $('#seq-bpm').value = seq.bpm;
+  if (seq.playing) stopSequencer();
+  updateTransportUI();
+  saveSeqState();
+});
+
+$('#seq-loop').addEventListener('change', () => {
+  seq.loop = $('#seq-loop').checked;
+});
+
+$('#seq-slots').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-slot]');
+  if (!btn) return;
+  const idx = Number(btn.dataset.slot);
+  if (!Number.isInteger(idx) || idx === seq.active) return;
+  stopSequencer();
+  seq.active = idx;
+  refreshSeqUI();
+  saveSeqState();
+  drawSequencer();
+});
+
+$('#seq-steps').addEventListener('change', () => {
+  const length = Number($('#seq-steps').value);
+  if (![16, 32, 64].includes(length)) return;
+  stopSequencer();
+  const slot = activeClip();
+  slot.length = length;
+  slot.notes = slot.notes
+    .filter((n) => n.step < length)
+    .map((n) => ({ ...n, length: Math.min(n.length || 1, length - n.step) }));
+  refreshSeqUI();
+  saveSeqState();
+  drawSequencer();
+});
+
+$('#seq-clear').addEventListener('click', () => {
+  stopSequencer();
+  const slot = activeClip();
+  slot.notes = [];
+  refreshSeqUI();
+  saveSeqState();
+  drawSequencer();
+});
+
+/* ------------------------------------------------------------------ */
+/*  MIDI import / export                                              */
+/* ------------------------------------------------------------------ */
+function downloadBytes(bytes, filename, mime = 'audio/midi') {
+  const blob = new Blob([bytes], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+$('#seq-import').addEventListener('click', () => $('#seq-file').click());
+
+$('#seq-file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = parseMidiFile(await file.arrayBuffer());
+    stopSequencer();
+    const slot = activeClip();
+    slot.notes = data.notes;
+    slot.length = data.lengthSteps;
+    seq.bpm = clamp(data.bpm || 120, 40, 240);
+    $('#seq-bpm').value = seq.bpm;
+    refreshSeqUI();
+    saveSeqState();
+    drawSequencer();
+    const offscreen = data.notes.filter((n) => n.pitch < SEQ_LOW || n.pitch > SEQ_HIGH).length;
+    setSeqStatus(`imported ${file.name} · ${data.notes.length} notes`
+      + (data.truncated ? ' · обрезано до 4 тактов' : '')
+      + (offscreen ? ` · ${offscreen} вне C2–C6` : ''));
+  } catch (err) {
+    console.warn('MIDI import:', err);
+    setSeqStatus(`не удалось прочитать MIDI: ${err.message || err}`);
+  }
+});
+
+$('#seq-export').addEventListener('click', () => {
+  const slot = activeClip();
+  const data = writeMidiFile({
+    bpm: seq.bpm,
+    notes: slot.notes,
+    lengthSteps: slot.length,
+    name: `reSID slot ${slot.name}`,
+  });
+  downloadBytes(data, `resid-slot-${slot.name.toLowerCase()}.mid`);
+  setSeqStatus(`exported slot ${slot.name}`);
+});
+
+/* ------------------------------------------------------------------ */
+/*  Generator UI                                                      */
+/* ------------------------------------------------------------------ */
+const genKey = $('#gen-key');
+const genScale = $('#gen-scale');
+const genProgression = $('#gen-progression');
+const genPattern = $('#gen-pattern');
+const genBars = $('#gen-bars');
+const genSeed = $('#gen-seed');
+
+NOTE_NAMES.forEach((name, i) => {
+  const o = document.createElement('option');
+  o.value = String(i);
+  o.textContent = name;
+  genKey.appendChild(o);
+});
+Object.keys(SCALES).forEach((name) => {
+  const o = document.createElement('option');
+  o.value = name;
+  o.textContent = name;
+  genScale.appendChild(o);
+});
+genScale.value = 'minor';
+GENERATOR_PATTERNS.forEach((p) => {
+  const o = document.createElement('option');
+  o.value = p.value;
+  o.textContent = p.label;
+  genPattern.appendChild(o);
+});
+genPattern.value = 'melodyChords';
+
+function populateProgressions() {
+  const family = progressionFamily(genScale.value);
+  genProgression.innerHTML = '';
+  PROGRESSIONS[family].forEach((p, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = p.label;
+    genProgression.appendChild(o);
+  });
+  genProgression.value = '0';
+}
+genScale.addEventListener('change', populateProgressions);
+populateProgressions();
+
+function openGenerator() {
+  closePreset();
+  if (typeof closeMap === 'function') closeMap();
+  $('#gen-overlay').classList.remove('hidden');
+  if (!genSeed.value) genSeed.value = String(Math.floor(Math.random() * 99999) + 1);
+}
+
+function closeGenerator() {
+  $('#gen-overlay').classList.add('hidden');
+}
+
+function runGenerator(download) {
+  const clip = generateClip({
+    key: Number(genKey.value) || 0,
+    scale: genScale.value,
+    progressionIndex: Number(genProgression.value) || 0,
+    pattern: genPattern.value,
+    bars: Number(genBars.value) || 4,
+    seed: Number(genSeed.value) || 1,
+    bpm: seq.bpm,
+  });
+  stopSequencer();
+  const slot = activeClip();
+  slot.notes = clip.notes;
+  slot.length = clip.lengthSteps;
+  refreshSeqUI();
+  saveSeqState();
+  drawSequencer();
+  const name = `resid-${clip.name.replace(/[^a-z0-9а-яё-]+/gi, '-')}.mid`;
+  if (download) {
+    downloadBytes(writeMidiFile({
+      bpm: seq.bpm,
+      notes: slot.notes,
+      lengthSteps: slot.length,
+      name: `reSID ${clip.name}`,
+    }), name);
+  }
+  setSeqStatus(`generated ${clip.notes.length} notes · ${clip.lengthSteps} steps`);
+  closeGenerator();
+}
+
+$('#seq-generate').addEventListener('click', openGenerator);
+$('#gen-close').addEventListener('click', closeGenerator);
+$('#gen-overlay').addEventListener('click', (e) => {
+  if (e.target === $('#gen-overlay')) closeGenerator();
+});
+$('#gen-load').addEventListener('click', () => runGenerator(false));
+$('#gen-download').addEventListener('click', () => runGenerator(true));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#gen-overlay').classList.contains('hidden')) closeGenerator();
+});
+
+/* ------------------------------------------------------------------ */
+/*  Backing track                                                     */
+/* ------------------------------------------------------------------ */
+async function loadBackingFile(file) {
+  if (!ctx) {
+    setSeqStatus('сначала включи звук');
+    return;
+  }
+  try {
+    const buffer = await file.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(buffer);
+    backingBuffer = decoded;
+    $('#backing-name').textContent = `${file.name} · ${decoded.duration.toFixed(1)}s`;
+    $('#backing-name').title = file.name;
+    if (backingGain) backingGain.gain.value = Number($('#backing-volume').value) / 100;
+    setSeqStatus(`backing loaded: ${file.name}`);
+  } catch (err) {
+    console.warn('Backing decode:', err);
+    setSeqStatus('не удалось прочитать аудиофайл');
+  }
+}
+
+function startBacking() {
+  if (!ctx || !backingBuffer || !backingGain) return;
+  stopBacking();
+  const src = ctx.createBufferSource();
+  src.buffer = backingBuffer;
+  src.loop = $('#backing-loop').checked;
+  src.connect(backingGain);
+  src.onended = () => {
+    if (backingSource === src) {
+      backingSource = null;
+      backingPlaying = false;
+    }
+  };
+  src.start();
+  backingSource = src;
+  backingPlaying = true;
+}
+
+function stopBacking() {
+  if (backingSource) {
+    try { backingSource.stop(); } catch (err) { /* already stopped */ }
+    backingSource.disconnect();
+    backingSource = null;
+  }
+  backingPlaying = false;
+}
+
+$('#backing-file').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (file) await loadBackingFile(file);
+});
+$('#backing-play').addEventListener('click', startBacking);
+$('#backing-stop').addEventListener('click', stopBacking);
+$('#backing-loop').addEventListener('change', () => {
+  if (backingSource) backingSource.loop = $('#backing-loop').checked;
+});
+$('#backing-volume').addEventListener('input', () => {
+  if (backingGain) backingGain.gain.value = Number($('#backing-volume').value) / 100;
+});
+
+/* ------------------------------------------------------------------ */
+/*  Piano roll                                                        */
+/* ------------------------------------------------------------------ */
+function resizeSeqCanvas() {
+  const slot = activeClip();
+  const dpr = window.devicePixelRatio || 1;
+  const containerWidth = Math.max(1, seqCanvas.parentElement.clientWidth - 32);
+  const contentWidth = Math.max(containerWidth - SEQ_GUTTER, slot.length * SEQ_MIN_CELL);
+  const width = SEQ_GUTTER + contentWidth;
+  const height = SEQ_ROWS * 7;
+
+  if (seqCanvas.width !== Math.round(width * dpr) || seqCanvas.height !== Math.round(height * dpr)) {
+    seqCanvas.width = Math.round(width * dpr);
+    seqCanvas.height = Math.round(height * dpr);
+    seqCanvas.style.width = `${width}px`;
+    seqCanvas.style.height = `${height}px`;
+  }
+  seqDraw.setTransform(dpr, 0, 0, dpr, 0, 0);
+  seqLayout = {
+    width,
+    height,
+    gutter: SEQ_GUTTER,
+    cellW: contentWidth / slot.length,
+    rowH: height / SEQ_ROWS,
+  };
+}
+
+function drawSequencer() {
+  resizeSeqCanvas();
+  const slot = activeClip();
+  const { width, height, gutter, cellW, rowH } = seqLayout;
+  const ctx2d = seqDraw;
+  const blackKeys = new Set([1, 3, 6, 8, 10]);
+
+  ctx2d.clearRect(0, 0, width, height);
+  ctx2d.fillStyle = '#090b11';
+  ctx2d.fillRect(0, 0, width, height);
+
+  // Row backgrounds and octave labels.
+  for (let row = 0; row < SEQ_ROWS; row++) {
+    const pitch = SEQ_HIGH - row;
+    const y = row * rowH;
+    if (blackKeys.has(((pitch % 12) + 12) % 12)) {
+      ctx2d.fillStyle = '#0d111b';
+      ctx2d.fillRect(gutter, y, width - gutter, rowH);
+    }
+    if (pitch % 12 === 0) {
+      ctx2d.fillStyle = '#59617a';
+      ctx2d.font = '9px ui-monospace, monospace';
+      ctx2d.textBaseline = 'middle';
+      ctx2d.fillText(`C${Math.floor(pitch / 12) - 1}`, 4, y + rowH / 2);
+    }
+    ctx2d.strokeStyle = 'rgba(255,255,255,.035)';
+    ctx2d.beginPath();
+    ctx2d.moveTo(gutter, y + rowH + 0.5);
+    ctx2d.lineTo(width, y + rowH + 0.5);
+    ctx2d.stroke();
+  }
+
+  // Vertical step and bar lines.
+  for (let step = 0; step <= slot.length; step++) {
+    const x = gutter + step * cellW + 0.5;
+    const bar = step % 16 === 0;
+    ctx2d.strokeStyle = bar ? 'rgba(139,124,255,.35)' : 'rgba(255,255,255,.045)';
+    ctx2d.beginPath();
+    ctx2d.moveTo(x, 0);
+    ctx2d.lineTo(x, height);
+    ctx2d.stroke();
+  }
+
+  // Notes.
+  for (const n of slot.notes) {
+    if (n.pitch < SEQ_LOW || n.pitch > SEQ_HIGH) continue;
+    if (n.step < 0 || n.step >= slot.length) continue;
+    const x = gutter + n.step * cellW + 1;
+    const y = (SEQ_HIGH - n.pitch) * rowH + 1;
+    const w = Math.max(2, Math.min(slot.length - n.step, n.length || 1) * cellW - 2);
+    const h = Math.max(2, rowH - 1);
+    ctx2d.fillStyle = n.velocity >= 110 ? '#b1a5ff' : '#7b6be8';
+    ctx2d.fillRect(x, y, w, h);
+  }
+
+  // Playhead / position.
+  if (seq.playing) {
+    const stepPos = seq.cursor / Math.max(1, seq.samplesPerStep);
+    const x = gutter + stepPos * cellW;
+    ctx2d.fillStyle = 'rgba(95,227,161,.10)';
+    ctx2d.fillRect(gutter + Math.floor(stepPos) * cellW, 0, cellW, height);
+    ctx2d.strokeStyle = '#5fe3a1';
+    ctx2d.lineWidth = 1.5;
+    ctx2d.shadowColor = 'rgba(95,227,161,.7)';
+    ctx2d.shadowBlur = 7;
+    ctx2d.beginPath();
+    ctx2d.moveTo(x, 0);
+    ctx2d.lineTo(x, height);
+    ctx2d.stroke();
+    ctx2d.shadowBlur = 0;
+
+    const step = Math.min(slot.length, 1 + Math.floor(stepPos));
+    if (step !== seq.lastStep) {
+      seq.lastStep = step;
+      $('#seq-position').textContent = `${step} / ${slot.length}`;
+    }
+  } else {
+    $('#seq-position').textContent = `1 / ${slot.length}`;
+  }
+
+  seq.dirty = false;
+}
+
+function seqPointerToCell(e) {
+  const rect = seqCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const step = Math.floor((x - seqLayout.gutter) / seqLayout.cellW);
+  const row = Math.floor(y / seqLayout.rowH);
+  const pitch = SEQ_HIGH - row;
+  const slot = activeClip();
+  if (step < 0 || step >= slot.length || row < 0 || row >= SEQ_ROWS) return null;
+  return { step, pitch };
+}
+
+seqCanvas.addEventListener('pointerdown', (e) => {
+  const cell = seqPointerToCell(e);
+  if (!cell) return;
+  const slot = activeClip();
+  const existing = slot.notes.find((n) =>
+    n.pitch === cell.pitch && cell.step >= n.step && cell.step < n.step + (n.length || 1)
+  );
+  if (existing) {
+    slot.notes = slot.notes.filter((n) => n !== existing);
+  } else {
+    slot.notes.push({ step: cell.step, pitch: cell.pitch, length: 1, velocity: 100 });
+    slot.notes.sort((a, b) => a.step - b.step || a.pitch - b.pitch);
+  }
+  rebuildSequenceEvents();
+  refreshSeqUI();
+  saveSeqState();
+  drawSequencer();
+});
+
+window.addEventListener('resize', () => {
+  seq.dirty = true;
+});
+
+loadSeqState();
+refreshSeqUI();
+drawSequencer();
+
+/* ------------------------------------------------------------------ */
 /*  Audio + boot                                                      */
 /* ------------------------------------------------------------------ */
 const overlay = $('#overlay');
@@ -887,30 +1727,39 @@ async function boot() {
     applyAllParams();
 
     const processor = ctx.createScriptProcessor(512, 0, 1);
-    const scratch = new Float32Array(512);
 
     processor.onaudioprocess = (e) => {
       const frames = e.outputBuffer.length;
-      const ptr = module._sid_render(frames);
-      if (!ptr) {
-        e.outputBuffer.getChannelData(0).fill(0);
-        return;
-      }
-      const heap = module.HEAP16;
-      const start = ptr >> 1;
       const out = e.outputBuffer.getChannelData(0);
-      const n = Math.min(frames, scratch.length);
-      for (let i = 0; i < n; i++) out[i] = heap[start + i] / 32768;
+      let offset = 0;
+      while (offset < frames) {
+        const chunk = Math.min(SEQ_CHUNK, frames - offset);
+        processSequencerChunk(chunk);
+        const ptr = module._sid_render(chunk);
+        if (!ptr) {
+          for (let i = 0; i < chunk; i++) out[offset + i] = 0;
+        } else {
+          const heap = module.HEAP16;
+          const start = ptr >> 1;
+          for (let i = 0; i < chunk; i++) out[offset + i] = heap[start + i] / 32768;
+        }
+        engineSamples += chunk;
+        offset += chunk;
+      }
     };
 
-    const gain = ctx.createGain();
-    gain.gain.value = 0.7;
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.7;
     analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.75;
 
-    processor.connect(gain);
-    gain.connect(analyser);
+    backingGain = ctx.createGain();
+    backingGain.gain.value = Number($('#backing-volume').value) / 100;
+    backingGain.connect(masterGain);
+
+    processor.connect(masterGain);
+    masterGain.connect(analyser);
     analyser.connect(ctx.destination);
 
     started = true;
@@ -1029,6 +1878,7 @@ function drawScope() {
 function loop() {
   drawScope();
   updateVoices();
+  if (seq.playing || seq.dirty) drawSequencer();
   requestAnimationFrame(loop);
 }
 
@@ -1039,7 +1889,13 @@ window.__resid = {
   get analyser() { return analyser; },
   get state() { return state; },
   get mappings() { return mappings; },
+  get seq() { return seq; },
+  get seqLayout() { return seqLayout; },
+  get engineSamples() { return engineSamples; },
+  get backing() { return { loaded: !!backingBuffer, playing: backingPlaying }; },
   midi(data) { handleMidi({ data }); },
+  startSeq() { startSequencer(); },
+  stopSeq() { stopSequencer(); },
 };
 
 /* draw an idle line before audio starts */

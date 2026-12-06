@@ -485,6 +485,209 @@ footer {
   text-align: right;
 }
 
+/* ---------- sequencer / song ---------- */
+.song-panel {
+  margin-top: 18px;
+  overflow: hidden;
+}
+
+.song-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.transport-btn {
+  padding: 7px 14px;
+  border: 1px solid #a99cff;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #b1a5ff, var(--accent));
+  color: #0a0c12;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  cursor: pointer;
+}
+.transport-btn:hover { filter: brightness(1.08); }
+.transport-btn.playing {
+  background: linear-gradient(180deg, #ff8fa0, var(--danger));
+  border-color: #ff8fa0;
+  color: #16070a;
+  box-shadow: 0 0 18px rgba(255,107,129,.35);
+}
+
+.mini-control,
+.mini-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.mini-check { cursor: pointer; }
+.mini-check input { accent-color: var(--accent); }
+.mini-control input[type="number"] {
+  width: 52px;
+  padding: 5px 6px;
+  background: #0d1018;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 10px;
+  outline: none;
+}
+.mini-control select {
+  padding: 5px 6px;
+  background: #0d1018;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 10px;
+  outline: none;
+}
+.mini-control input[type="number"]:focus,
+.mini-control select:focus { border-color: var(--accent); }
+
+.seq-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.seq-slots {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.seq-slots button {
+  flex: 0 0 30px;
+  min-width: 30px;
+  padding: 5px 6px;
+}
+
+.seq-status {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+
+.seq-scroll {
+  overflow-x: auto;
+  padding: 12px 16px;
+  background: #090b11;
+}
+
+#seq-canvas {
+  display: block;
+  cursor: crosshair;
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.backing-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+.backing-title { color: var(--accent); letter-spacing: .2em; }
+.backing-name {
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  overflow: hidden;
+  padding: 7px 10px;
+}
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.backing-row .ghost { padding: 7px 10px; font-size: 10px; }
+.backing-row input[type="range"] { width: 90px; height: 4px; }
+
+/* ---------- sound presets ---------- */
+.preset-card { max-width: 640px; }
+.preset-save {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.preset-save input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  background: #0d1018;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+  outline: none;
+}
+.preset-save input:focus { border-color: var(--accent); }
+#preset-list {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 20px;
+}
+
+/* ---------- generator ---------- */
+.gen-card { max-width: 560px; }
+.gen-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  padding: 16px 20px;
+}
+.gen-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .14em;
+}
+.gen-grid select,
+.gen-grid input {
+  width: 100%;
+  padding: 8px 9px;
+  background: #0d1018;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 11px;
+  outline: none;
+}
+.gen-grid select:focus,
+.gen-grid input:focus { border-color: var(--accent); }
+.gen-foot { flex-wrap: wrap; gap: 8px; }
+.gen-foot .ghost { padding: 7px 10px; font-size: 10px; }
+
 /* ---------- overlay ---------- */
 #overlay {
   position: fixed;
@@ -542,4 +745,7 @@ footer {
   .app { padding: 18px; }
   header { flex-direction: column; align-items: flex-start; }
   .piano { height: 170px; }
+  .gen-grid { grid-template-columns: 1fr; }
+  .seq-status { margin-left: 0; width: 100%; }
+  .song-head { align-items: flex-start; }
 }

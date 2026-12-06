@@ -1,6 +1,6 @@
 # reSID Web Synth
 
-A 3-voice browser synthesizer built on [reSID](https://github.com/daglem/reSID),
+A polyphonic browser synthesizer built on [reSID](https://github.com/daglem/reSID),
 Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 
 **Live demo:** <https://konovalov-nk.github.io/reSID-web/>
@@ -18,6 +18,11 @@ Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 - Web MIDI input (auto-selects KONTROL / KOMPLETE keyboards) and computer keyboard
 - MIDI learn: map knobs (CC) and buttons (notes) to any parameter, multiple controls per parameter, saved in the browser
 - built-in **Kontrol S61 preset**: CC14–21 → filter + envelope, CC22–29 → the rest, CC112–118 → switches
+- sound presets (factory + user, saved in `localStorage`)
+- 4-slot sequencer with BPM/loop, 16/32/64-step piano roll and live playback
+- MIDI file import/export
+- chord/melody generator with key, scale, progression, pattern and seed
+- backing-track player (local MP3/WAV/OGG), loop, volume and transport sync
 - oscilloscope + live voice display
 
 ## Why are 6581 combined waveforms quiet?
@@ -97,6 +102,56 @@ on-device via **SETTINGS MIDI → Edit → Rename**. On Linux, HCS is not
 available; use the on-device rename (no computer needed), or import the file
 once on Windows/macOS. See [`s61/README.md`](s61/README.md) for details.
 
+## Song mode
+
+![sequencer](docs/sequencer.png)
+
+The sequencer below the synth has four slots (A–D), a 16/32/64-step piano
+roll, BPM, loop and a transport. Click cells in the piano roll to add or
+remove notes. Slots and BPM are saved in `localStorage`.
+
+- **IMPORT MIDI** loads a Standard MIDI File into the active slot. It uses the
+  first tempo, assumes 4/4 and quantizes to 1/16 notes, up to 4 bars;
+  GM drum channel 10 and later tempo changes are ignored.
+- **EXPORT MIDI** writes the active slot as a format-0 `.mid`.
+- **GENERATE** opens the chord/melody generator.
+- **CLEAR** empties the active slot.
+
+Slots, lengths and BPM are saved in `localStorage`, so the pattern survives
+reloads. Backing audio is not persisted.
+
+### Presets
+
+![presets](docs/presets.png)
+
+**PRESETS** in the header opens the sound-preset browser. Factory presets
+cover the basics; **SAVE CURRENT** stores the complete synth state under a
+name in `localStorage`. Presets here are sound-only and do not change the
+MIDI mapping or the sequencer.
+
+### Generator
+
+![generator](docs/generator.png)
+
+The generator writes straight into the active slot and can download a `.mid`
+as well. Parameters:
+
+- **Key** and **Scale** (major, minor, dorian, mixolydian)
+- **Progression** (I–V–vi–IV, i–VI–III–VII, etc.)
+- **Pattern**: chords, arpeggio, bass + chords, melody + chords, octave bass
+- **Bars** (1/2/4) and **Seed** for repeatable variations
+
+Generated notes stay inside the piano-roll range C2–C6; the seed makes the
+melody deterministic.
+
+### Backing track
+
+**LOAD AUDIO** accepts a local MP3/WAV/OGG, decodes it with Web Audio and
+plays it alongside the synth. **SYNC** starts/stops it together with the
+sequencer; **LOOP** and **VOL** work as expected. Sync is approximate (no
+BPM time-stretch or sample-accurate alignment). Backing files are not
+uploaded anywhere and are not persisted between reloads.
+
 ## Build
 
 Requires [Emscripten](https://emscripten.org/) and the reSID submodule.
@@ -134,7 +189,8 @@ GitHub Pages serves the `gh-pages` branch. After changing anything under
   ADSR, PWM LFO, filter routing)
 - `src/siddefs.h` — emscripten-specific reSID config (constexpr `<cmath>` is
   not available in libc++, so filter coefficients are initialized at startup)
-- `web/` — UI, Web MIDI, Web Audio, prebuilt WASM
+- `web/midi.js` — Standard MIDI File parser/writer and the chord generator
+- `web/` — UI, Web MIDI, Web Audio, sequencer, backing track, prebuilt WASM
 - `s61/` — Kontrol S61 MK3 MIDI template with screen labels
 
 ## License
