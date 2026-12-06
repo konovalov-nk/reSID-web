@@ -24,14 +24,14 @@ def knob(cc, label):
     }
 
 
-def button(cc, label, color="White"):
+def button(cc, label, color="White", off=0, on=127):
     return {
         "color": color,
         "custom_label": True,
         "label": label,
         "mapping": {
             "assignment": {"cc": {"midi_cc_number": cc, "midi_channel": 0}},
-            "behaviour": {"toggle": {"off": 0, "on": 127}},
+            "behaviour": {"toggle": {"off": off, "on": on}},
         },
     }
 
@@ -46,7 +46,7 @@ buttons = [
     button(114, "CHIP"),
     button(115, "QUALITY"),
     button(116, "VOICES"),
-    button(117, "MUTE", "Red"),
+    button(117, "MUTE", "Red", off=127, on=0),
     button(118, "CLEAN"),
     button(119, "FREE"),
 ]

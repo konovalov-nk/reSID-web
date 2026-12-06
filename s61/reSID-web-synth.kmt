@@ -230,8 +230,8 @@
       },
       "behaviour": {
        "toggle": {
-        "off": 0,
-        "on": 127
+        "off": 127,
+        "on": 0
        }
       }
      }
@@ -540,8 +540,8 @@
       },
       "behaviour": {
        "toggle": {
-        "off": 0,
-        "on": 127
+        "off": 127,
+        "on": 0
        }
       }
      }
