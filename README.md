@@ -1,0 +1,69 @@
+# reSID Web Synth
+
+A 3-voice browser synthesizer built on [reSID](https://github.com/daglem/reSID),
+Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
+
+**Live demo:** <https://konovalov-nk.github.io/reSID-web/>
+
+![screenshot](docs/screenshot.png)
+
+## Features
+
+- real SID emulation in the browser (reSID 1.0-pre1, WebAssembly)
+- 3 voices with voice stealing, per-voice ADSR and velocity-sensitive sustain
+- saw / triangle / pulse / noise and combined waveforms
+- shared resonant filter, LP/BP/HP/off, 6581 or 8580 model
+- PWM LFO, pitch bend, mod wheel → filter cutoff
+- Web MIDI input (auto-selects KONTROL / KOMPLETE keyboards) and computer keyboard
+- oscilloscope + live voice display
+
+## Run locally
+
+The built page is committed, so no toolchain is needed:
+
+```bash
+git clone https://github.com/konovalov-nk/reSID-web.git
+cd reSID-web
+python3 -m http.server 8765 --directory web
+```
+
+Open <http://localhost:8765>, click **ВКЛЮЧИТЬ ЗВУК**, allow MIDI access.
+Web MIDI requires a secure context, so use `localhost` (not `file://`).
+
+Play the MIDI keyboard, or use `A W S E D F T G Y H U J K`
+(`Z`/`X` octave, `Space` panic).
+
+## Build
+
+Requires [Emscripten](https://emscripten.org/) and the reSID submodule.
+
+```bash
+git clone --recurse-submodules https://github.com/konovalov-nk/reSID-web.git
+cd reSID-web
+# if you cloned without --recurse-submodules:
+# git submodule update --init
+
+# once
+git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+~/emsdk/emsdk install latest
+~/emsdk/emsdk activate latest
+
+# build web/resid.js + web/resid.wasm
+EMSDK_DIR=~/emsdk ./build.sh
+```
+
+`RESID_SRC=/path/to/reSID/src ./build.sh` overrides the reSID location.
+
+## Layout
+
+- `reSID/` — upstream reSID (git submodule)
+- `src/sid_synth.cpp` — C++ synth engine on top of reSID (voice allocation,
+  ADSR, PWM LFO, filter routing)
+- `src/siddefs.h` — emscripten-specific reSID config (constexpr `<cmath>` is
+  not available in libc++, so filter coefficients are initialized at startup)
+- `web/` — UI, Web MIDI, Web Audio, prebuilt WASM
+
+## License
+
+reSID is GPL-2.0-or-later; this glue code follows the same license.
+See [LICENSE](LICENSE).

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reSID — web synth</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">reSID</div>
+      <div class="sub">web synth <span>· 6581 / 8580</span></div>
+    </div>
+    <div class="toolbar">
+      <span id="midi-dot" class="dot" title="MIDI"></span>
+      <select id="midi-select" title="MIDI input"><option value="">MIDI: —</option></select>
+      <button id="panic" class="ghost" title="All notes off">PANIC</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="panel piano-panel">
+        <div class="panel-head">
+          <span>KEYBOARD</span>
+          <span id="note-readout" class="readout">—</span>
+        </div>
+        <div id="piano" class="piano"></div>
+        <div class="hint">
+          MIDI-клава работает сама · компьютер: <b>A W S E D F T G Y H U J K</b> · октава: <b>Z / X</b>
+        </div>
+      </div>
+
+      <div class="panel scope-panel">
+        <div class="panel-head">
+          <span>WAVEFORM</span>
+          <div class="voices">
+            <span class="voice" id="voice-0">V1 —</span>
+            <span class="voice" id="voice-1">V2 —</span>
+            <span class="voice" id="voice-2">V3 —</span>
+          </div>
+        </div>
+        <canvas id="scope"></canvas>
+      </div>
+    </section>
+
+    <section class="panel controls" id="controls"></section>
+  </main>
+
+  <footer>
+    <span>reSID © Dag Lem · GPL-2.0+</span>
+    <span id="status">звук выключен</span>
+  </footer>
+</div>
+
+<div id="overlay">
+  <div class="overlay-card">
+    <div class="overlay-logo">reSID</div>
+    <p>Настоящий эмулятор SID в браузере.<br>Три голоса, фильтр, ADSR и Web MIDI.</p>
+    <button id="start">ВКЛЮЧИТЬ ЗВУК</button>
+    <div class="overlay-hint">Chrome спросит доступ к MIDI-устройствам</div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

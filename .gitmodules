@@ -1,0 +1,3 @@
+[submodule "reSID"]
+	path = reSID
+	url = https://github.com/daglem/reSID.git
