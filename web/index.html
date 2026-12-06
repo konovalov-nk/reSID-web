@@ -55,6 +55,8 @@
         <button id="seq-play" class="transport-btn" type="button">▶ PLAY</button>
         <label class="mini-control">BPM <input id="seq-bpm" type="number" min="40" max="240" step="1" value="120"></label>
         <label class="mini-check"><input id="seq-loop" type="checkbox" checked> LOOP</label>
+        <button id="seq-chain" class="ghost chain-btn" type="button" title="Играть слоты A→B→C→D">CHAIN</button>
+        <button id="seq-record" class="ghost rec-btn" type="button" title="Записать выход в WAV">● REC WAV</button>
         <span id="seq-position" class="readout">1 / 16</span>
       </div>
     </div>
@@ -75,10 +77,27 @@
       </label>
       <button id="seq-import" class="ghost" type="button">IMPORT MIDI</button>
       <button id="seq-export" class="ghost" type="button">EXPORT MIDI</button>
-      <button id="seq-generate" class="ghost" type="button">GENERATE</button>
       <button id="seq-clear" class="ghost" type="button">CLEAR</button>
       <span id="seq-status" class="seq-status">слот A пуст</span>
       <input id="seq-file" type="file" accept=".mid,.midi,audio/midi" hidden>
+    </div>
+
+    <div class="gen-inline">
+      <span class="gen-inline-title">GENERATE</span>
+      <label class="mini-control">KEY <select id="gen-key"></select></label>
+      <label class="mini-control">SCALE <select id="gen-scale"></select></label>
+      <label class="mini-control">PROGRESSION <select id="gen-progression"></select></label>
+      <label class="mini-control">PATTERN <select id="gen-pattern"></select></label>
+      <label class="mini-control">BARS
+        <select id="gen-bars">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="4" selected>4</option>
+        </select>
+      </label>
+      <label class="mini-control">SEED <input id="gen-seed" type="number" min="1" max="999999" value="42"></label>
+      <button id="seq-generate" class="ghost" type="button">REPLACE SLOT</button>
+      <button id="gen-download" class="ghost" type="button">REPLACE + .MID</button>
     </div>
 
     <div class="seq-scroll" id="seq-scroll">
@@ -118,32 +137,6 @@
     <div id="preset-list"></div>
     <div class="map-foot">
       <span id="preset-status" class="map-status">factory + user presets</span>
-    </div>
-  </div>
-</div>
-
-<div id="gen-overlay" class="map-overlay hidden">
-  <div class="map-card gen-card">
-    <div class="map-head">
-      <span>CHORD / MELODY GENERATOR</span>
-      <button id="gen-close" class="map-x" type="button" title="Закрыть">×</button>
-    </div>
-    <div class="gen-grid">
-      <label>KEY<select id="gen-key"></select></label>
-      <label>SCALE<select id="gen-scale"></select></label>
-      <label>PROGRESSION<select id="gen-progression"></select></label>
-      <label>PATTERN<select id="gen-pattern"></select></label>
-      <label>BARS<select id="gen-bars">
-        <option value="1">1</option>
-        <option value="2">2</option>
-        <option value="4" selected>4</option>
-      </select></label>
-      <label>SEED<input id="gen-seed" type="number" min="1" max="999999" value="42"></label>
-    </div>
-    <div class="map-foot gen-foot">
-      <button id="gen-load" class="ghost" type="button">GENERATE → SLOT</button>
-      <button id="gen-download" class="ghost" type="button">GENERATE + .MID</button>
-      <span id="gen-status" class="map-status"></span>
     </div>
   </div>
 </div>

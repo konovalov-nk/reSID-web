@@ -845,7 +845,6 @@ function closeMap() {
 $('#map-open').addEventListener('click', () => {
   if (mapOverlay.classList.contains('hidden')) {
     closePreset();
-    closeGenerator();
     openMap();
   } else {
     closeMap();
@@ -1070,6 +1069,10 @@ let backingGain = null;
 let backingBuffer = null;
 let backingSource = null;
 let backingPlaying = false;
+let recorderNode = null;
+let recorderSilent = null;
+let recording = false;
+let recChunks = [[], []];
 let seqLayout = { width: 0, height: 0, cellW: 20, rowH: 7, gutter: SEQ_GUTTER };
 
 const seq = {
@@ -1090,6 +1093,7 @@ const seq = {
   held: new Set(),
   dirty: true,
   lastStep: -1,
+  chain: false,
 };
 
 function activeClip() {
@@ -1131,6 +1135,7 @@ function loadSeqState() {
     if (Number.isInteger(active) && active >= 0 && active < seq.slots.length) seq.active = active;
     seq.bpm = clamp(Number(data.bpm) || 120, 40, 240);
     $('#seq-bpm').value = seq.bpm;
+    seq.chain = !!data.chain;
   } catch (err) {
     console.warn('Sequencer state load:', err);
   }
@@ -1141,6 +1146,7 @@ function saveSeqState() {
     localStorage.setItem(SEQ_STORE_KEY, JSON.stringify({
       active: seq.active,
       bpm: seq.bpm,
+      chain: seq.chain,
       slots: seq.slots.map((s) => ({ length: s.length, notes: s.notes })),
     }));
   } catch (err) {
@@ -1177,6 +1183,11 @@ function refreshSeqUI() {
   });
   const steps = $('#seq-steps');
   if (steps && steps.value !== String(slot.length)) steps.value = String(slot.length);
+  const chainBtn = $('#seq-chain');
+  if (chainBtn) {
+    chainBtn.classList.toggle('active', seq.chain);
+    chainBtn.textContent = seq.chain ? 'CHAIN ON' : 'CHAIN';
+  }
   setSeqStatus(slot.notes.length
     ? `slot ${slot.name} · ${slot.notes.length} notes · ${slot.length} steps`
     : `slot ${slot.name} пуст`);
@@ -1234,6 +1245,39 @@ function rebuildSequenceEvents() {
   }
 }
 
+function advanceChain() {
+  const order = [];
+  seq.slots.forEach((s, i) => {
+    if (s.notes.length) order.push(i);
+  });
+  if (!order.length) {
+    stopSequencer();
+    return;
+  }
+  const pos = order.indexOf(seq.active);
+  let next;
+  if (pos === -1) next = order[0];
+  else if (pos + 1 < order.length) next = order[pos + 1];
+  else if (seq.loop) next = order[0];
+  else {
+    stopSequencer();
+    return;
+  }
+
+  releaseSeqHeld();
+  seq.active = next;
+  const slot = activeClip();
+  seq.cursor = 0;
+  seq.nextEvent = 0;
+  seq.lastStep = -1;
+  seq.loopSamples = Math.max(1, Math.round(slot.length * seq.samplesPerStep));
+  seq.events = buildSeqEvents(slot);
+  refreshSeqUI();
+  setSeqStatus(`chain ${slot.name} · ${slot.notes.length} notes`);
+  saveSeqState();
+  seq.dirty = true;
+}
+
 function processSequencerChunk(chunk) {  if (!seq.playing) return;
   const target = seq.cursor + chunk;
   while (seq.nextEvent < seq.events.length && seq.events[seq.nextEvent].at < target) {
@@ -1249,7 +1293,9 @@ function processSequencerChunk(chunk) {  if (!seq.playing) return;
   seq.cursor += chunk;
 
   if (seq.cursor >= seq.loopSamples) {
-    if (seq.loop) {
+    if (seq.chain) {
+      advanceChain();
+    } else if (seq.loop) {
       releaseSeqHeld();
       seq.cursor -= seq.loopSamples;
       if (seq.cursor < 0) seq.cursor = 0;
@@ -1265,7 +1311,15 @@ function startSequencer() {
     setSeqStatus('сначала включи звук');
     return;
   }
-  const slot = activeClip();
+  let slot = activeClip();
+  if (seq.chain && !slot.notes.length) {
+    const first = seq.slots.findIndex((s) => s.notes.length);
+    if (first >= 0) {
+      seq.active = first;
+      refreshSeqUI();
+      slot = activeClip();
+    }
+  }
   if (!slot.notes.length) {
     setSeqStatus(`slot ${slot.name} пуст`);
     return;
@@ -1301,6 +1355,13 @@ $('#seq-bpm').addEventListener('change', () => {
 
 $('#seq-loop').addEventListener('change', () => {
   seq.loop = $('#seq-loop').checked;
+});
+
+$('#seq-chain').addEventListener('click', () => {
+  seq.chain = !seq.chain;
+  refreshSeqUI();
+  saveSeqState();
+  setSeqStatus(seq.chain ? 'chain A→D' : `slot ${activeClip().name}`);
 });
 
 $('#seq-slots').addEventListener('click', (e) => {
@@ -1436,17 +1497,6 @@ function populateProgressions() {
 genScale.addEventListener('change', populateProgressions);
 populateProgressions();
 
-function openGenerator() {
-  closePreset();
-  if (typeof closeMap === 'function') closeMap();
-  $('#gen-overlay').classList.remove('hidden');
-  if (!genSeed.value) genSeed.value = String(Math.floor(Math.random() * 99999) + 1);
-}
-
-function closeGenerator() {
-  $('#gen-overlay').classList.add('hidden');
-}
-
 function runGenerator(download) {
   const clip = generateClip({
     key: Number(genKey.value) || 0,
@@ -1474,19 +1524,10 @@ function runGenerator(download) {
     }), name);
   }
   setSeqStatus(`generated ${clip.notes.length} notes · ${clip.lengthSteps} steps`);
-  closeGenerator();
 }
 
-$('#seq-generate').addEventListener('click', openGenerator);
-$('#gen-close').addEventListener('click', closeGenerator);
-$('#gen-overlay').addEventListener('click', (e) => {
-  if (e.target === $('#gen-overlay')) closeGenerator();
-});
-$('#gen-load').addEventListener('click', () => runGenerator(false));
+$('#seq-generate').addEventListener('click', () => runGenerator(false));
 $('#gen-download').addEventListener('click', () => runGenerator(true));
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#gen-overlay').classList.contains('hidden')) closeGenerator();
-});
 
 /* ------------------------------------------------------------------ */
 /*  Backing track                                                     */
@@ -1549,6 +1590,98 @@ $('#backing-loop').addEventListener('change', () => {
 });
 $('#backing-volume').addEventListener('input', () => {
   if (backingGain) backingGain.gain.value = Number($('#backing-volume').value) / 100;
+});
+
+/* ------------------------------------------------------------------ */
+/*  WAV recording                                                     */
+/* ------------------------------------------------------------------ */
+function updateRecButton() {
+  const btn = $('#seq-record');
+  if (!btn) return;
+  btn.textContent = recording ? '■ SAVE WAV' : '● REC WAV';
+  btn.classList.toggle('recording', recording);
+}
+
+function concatChunks(chunks) {
+  const length = chunks.reduce((n, c) => n + c.length, 0);
+  const out = new Float32Array(length);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+function encodeWav(channels, sampleRate) {
+  const channelCount = channels.length;
+  const length = channels[0].length;
+  const dataSize = length * channelCount * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeString = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+
+  writeString(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeString(8, 'WAVE');
+  writeString(12, 'fmt ');
+  view.setUint32(16, 16, true);       // fmt chunk size
+  view.setUint16(20, 1, true);        // PCM
+  view.setUint16(22, channelCount, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channelCount * 2, true); // byte rate
+  view.setUint16(32, channelCount * 2, true);
+  view.setUint16(34, 16, true);
+  writeString(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for (let i = 0; i < length; i++) {
+    for (let ch = 0; ch < channelCount; ch++) {
+      let s = channels[ch][i];
+      if (!Number.isFinite(s)) s = 0;
+      s = Math.max(-1, Math.min(1, s));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Uint8Array(buffer);
+}
+
+function startRecording() {
+  if (!ctx || !recorderNode) {
+    setSeqStatus('сначала включи звук');
+    return;
+  }
+  if (recording) return;
+  recChunks = [[], []];
+  recording = true;
+  updateRecButton();
+  setSeqStatus('recording…');
+}
+
+function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  updateRecButton();
+  const left = concatChunks(recChunks[0]);
+  const right = concatChunks(recChunks[1]);
+  recChunks = [[], []];
+  if (!left.length) {
+    setSeqStatus('recording is empty');
+    return;
+  }
+  const wav = encodeWav([left, right.length === left.length ? right : left], ctx.sampleRate);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  downloadBytes(wav, `resid-recording-${stamp}.wav`, 'audio/wav');
+  setSeqStatus(`saved WAV · ${(left.length / ctx.sampleRate).toFixed(1)}s`);
+}
+
+$('#seq-record').addEventListener('click', () => {
+  if (recording) stopRecording();
+  else startRecording();
 });
 
 /* ------------------------------------------------------------------ */
@@ -1750,9 +1883,27 @@ async function boot() {
 
     masterGain = ctx.createGain();
     masterGain.gain.value = 0.7;
+    masterGain.channelCount = 2;
+    masterGain.channelCountMode = 'explicit';
+    masterGain.channelInterpretation = 'speakers';
     analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.75;
+
+    recorderNode = ctx.createScriptProcessor(4096, 2, 2);
+    recorderNode.onaudioprocess = (e) => {
+      if (!recording) return;
+      const input = e.inputBuffer;
+      const left = input.getChannelData(0);
+      const right = input.numberOfChannels > 1 ? input.getChannelData(1) : left;
+      recChunks[0].push(new Float32Array(left));
+      recChunks[1].push(new Float32Array(right));
+    };
+    recorderSilent = ctx.createGain();
+    recorderSilent.gain.value = 0;
+    masterGain.connect(recorderNode);
+    recorderNode.connect(recorderSilent);
+    recorderSilent.connect(ctx.destination);
 
     backingGain = ctx.createGain();
     backingGain.gain.value = Number($('#backing-volume').value) / 100;
@@ -1817,8 +1968,7 @@ function updateVoiceSlots() {
     node.style.display = i < count ? '' : 'none';
   });
   lastVoices.fill(-2);
-}
-updateVoiceSlots();
+}updateVoiceSlots();
 
 function updateVoices() {
   if (!module) return;

@@ -20,6 +20,8 @@ Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 - built-in **Kontrol S61 preset**: CC14–21 → filter + envelope, CC22–29 → the rest, CC112–118 → switches
 - sound presets (factory + user, saved in `localStorage`)
 - 4-slot sequencer with BPM/loop, 16/32/64-step piano roll and live playback
+- chain mode A→B→C→D (empty slots skipped)
+- WAV recording of the final mix (synth + backing)
 - MIDI file import/export
 - chord/melody generator with key, scale, progression, pattern and seed
 - backing-track player (local MP3/WAV/OGG), loop, volume and transport sync
@@ -110,15 +112,20 @@ The sequencer below the synth has four slots (A–D), a 16/32/64-step piano
 roll, BPM, loop and a transport. Click cells in the piano roll to add or
 remove notes. Slots and BPM are saved in `localStorage`.
 
+- **CHAIN** plays the non-empty slots in order A→B→C→D and wraps if LOOP is
+  on. Empty slots are skipped. Chain state is saved with the pattern.
+- **● REC WAV** records the final Web Audio mix (SID + backing) and downloads
+  a stereo 16-bit WAV when stopped.
 - **IMPORT MIDI** loads a Standard MIDI File into the active slot. It uses the
   first tempo, assumes 4/4 and quantizes to 1/16 notes, up to 4 bars;
   GM drum channel 10 and later tempo changes are ignored.
 - **EXPORT MIDI** writes the active slot as a format-0 `.mid`.
-- **GENERATE** opens the chord/melody generator.
+- **REPLACE SLOT** generates a new chord/melody clip into the active slot.
+- **REPLACE + .MID** does the same and downloads the generated file.
 - **CLEAR** empties the active slot.
 
-Slots, lengths and BPM are saved in `localStorage`, so the pattern survives
-reloads. Backing audio is not persisted.
+Slots, lengths, BPM and chain state are saved in `localStorage`, so the
+pattern survives reloads. Backing audio is not persisted.
 
 ### Presets
 
@@ -131,10 +138,9 @@ MIDI mapping or the sequencer.
 
 ### Generator
 
-![generator](docs/generator.png)
-
-The generator writes straight into the active slot and can download a `.mid`
-as well. Parameters:
+The generator controls are part of the sequencer panel: key, scale,
+progression, pattern, bars and seed. **REPLACE SLOT** writes the result into
+the active slot; **REPLACE + .MID** also downloads a `.mid`.
 
 - **Key** and **Scale** (major, minor, dorian, mixolydian)
 - **Progression** (I–V–vi–IV, i–VI–III–VII, etc.)

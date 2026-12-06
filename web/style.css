@@ -522,6 +522,28 @@ footer {
   box-shadow: 0 0 18px rgba(255,107,129,.35);
 }
 
+.chain-btn.active {
+  color: #0b0d13;
+  background: var(--green);
+  border-color: var(--green);
+  box-shadow: 0 0 14px rgba(95,227,161,.35);
+}
+
+.rec-btn {
+  color: var(--danger);
+  border-color: rgba(255,107,129,.45);
+}
+.rec-btn.recording {
+  color: #16070a;
+  background: linear-gradient(180deg, #ff8fa0, var(--danger));
+  border-color: #ff8fa0;
+  animation: rec-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rec-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(255,107,129,.3); }
+  50% { box-shadow: 0 0 20px rgba(255,107,129,.7); }
+}
+
 .mini-control,
 .mini-check {
   display: flex;
@@ -657,36 +679,28 @@ footer {
 }
 
 /* ---------- generator ---------- */
-.gen-card { max-width: 560px; }
-.gen-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 16px;
-  padding: 16px 20px;
-}
-.gen-grid label {
+.gen-inline {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--muted);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(139,124,255,.035), transparent);
+}
+.gen-inline-title {
+  color: var(--accent);
   font-size: 9px;
-  letter-spacing: .14em;
+  letter-spacing: .2em;
+  margin-right: 4px;
 }
-.gen-grid select,
-.gen-grid input {
-  width: 100%;
-  padding: 8px 9px;
-  background: #0d1018;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--text);
-  font-size: 11px;
-  outline: none;
+.gen-inline .mini-control select { max-width: 170px; }
+.gen-inline .ghost { padding: 7px 10px; font-size: 10px; }
+#seq-generate {
+  color: var(--accent);
+  border-color: rgba(139,124,255,.5);
 }
-.gen-grid select:focus,
-.gen-grid input:focus { border-color: var(--accent); }
-.gen-foot { flex-wrap: wrap; gap: 8px; }
-.gen-foot .ghost { padding: 7px 10px; font-size: 10px; }
+#seq-generate:hover { color: #fff; background: rgba(139,124,255,.16); }
 
 /* ---------- overlay ---------- */
 #overlay {
@@ -745,7 +759,6 @@ footer {
   .app { padding: 18px; }
   header { flex-direction: column; align-items: flex-start; }
   .piano { height: 170px; }
-  .gen-grid { grid-template-columns: 1fr; }
   .seq-status { margin-left: 0; width: 100%; }
   .song-head { align-items: flex-start; }
 }
