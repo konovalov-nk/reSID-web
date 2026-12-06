@@ -388,7 +388,12 @@ function refreshMidi() {
   }
 
   let chosen = inputs.find((i) => i.id === currentId);
-  if (!chosen) chosen = inputs.find((i) => /KONTROL|S61|KOMPLETE/i.test(i.name));
+  const preferred = inputs.find((i) => /KONTROL|S61|KOMPLETE/i.test(i.name));
+  // If the current input is the generic ALSA "Midi Through" port and a real
+  // keyboard shows up later (e.g. after a DAW releases it), switch to it.
+  if (!chosen || (preferred && chosen === inputs.find((i) => i.name === 'Midi Through Port-0'))) {
+    chosen = preferred;
+  }
   if (!chosen) chosen = inputs[0];
 
   if (midiInput && midiInput !== chosen) midiInput.onmidimessage = null;
@@ -396,7 +401,11 @@ function refreshMidi() {
   midiInput.onmidimessage = handleMidi;
   select.value = chosen.id;
   dot.classList.add('on');
-  $('#status').textContent = `звук включён · MIDI: ${chosen.name}`;
+
+  const onlyThrough = inputs.length === 1 && /Midi Through/i.test(chosen.name);
+  $('#status').textContent = onlyThrough
+    ? 'звук включён · MIDI: Midi Through (занято DAW?)'
+    : `звук включён · MIDI: ${chosen.name}`;
 }
 
 async function initMidi() {
@@ -613,6 +622,13 @@ function loop() {
   updateVoices();
   requestAnimationFrame(loop);
 }
+
+/* Debug hook used by the headless smoke test. */
+window.__resid = {
+  get module() { return module; },
+  get ctx() { return ctx; },
+  get analyser() { return analyser; },
+};
 
 /* draw an idle line before audio starts */
 requestAnimationFrame(() => {

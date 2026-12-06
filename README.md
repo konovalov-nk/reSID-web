@@ -33,6 +33,12 @@ Web MIDI requires a secure context, so use `localhost` (not `file://`).
 Play the MIDI keyboard, or use `A W S E D F T G Y H U J K`
 (`Z`/`X` octave, `Space` panic).
 
+### MIDI keyboard not visible
+
+On Linux a DAW (Bitwig, Ardour, …) may hold the ALSA MIDI device
+exclusively. Chrome then lists only `Midi Through Port-0`. Close the DAW or
+release its MIDI input and reload the page. The computer keyboard always works.
+
 ## Build
 
 Requires [Emscripten](https://emscripten.org/) and the reSID submodule.
