@@ -54,6 +54,15 @@ EMSDK_DIR=~/emsdk ./build.sh
 
 `RESID_SRC=/path/to/reSID/src ./build.sh` overrides the reSID location.
 
+## Deploy
+
+GitHub Pages serves the `gh-pages` branch. After changing anything under
+`web/`, publish it with:
+
+```bash
+./deploy.sh
+```
+
 ## Layout
 
 - `reSID/` — upstream reSID (git submodule)
