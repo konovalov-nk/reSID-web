@@ -73,6 +73,7 @@ function applyAllParams() {
 /* ------------------------------------------------------------------ */
 const controlsEl = $('#controls');
 const uiUpdaters = {};
+const paramMeta = {};
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -108,42 +109,71 @@ function addSlider(group, opts) {
   paint();
 
   input.addEventListener('input', () => {
-    state[opts.id] = Number(input.value);
-    paint();
-    applyParam(opts.id);
+    commitSlider(Number(input.value));
   });
 
-  control.append(top, input);
-  group.appendChild(control);
-  uiUpdaters[opts.id] = (v) => {
+  const setUi = (v) => {
     input.value = v;
     state[opts.id] = Number(v);
     paint();
   };
+  const commitSlider = (v) => {
+    input.value = v;
+    state[opts.id] = Number(v);
+    paint();
+    applyParam(opts.id);
+  };
+
+  control.append(top, input);
+  group.appendChild(control);
+  paramMeta[opts.id] = {
+    id: opts.id,
+    label: opts.label,
+    kind: 'continuous',
+    min: Number(opts.min),
+    max: Number(opts.max),
+    step: Number(opts.step),
+    setUi,
+    commit: commitSlider,
+  };
+  uiUpdaters[opts.id] = setUi;
 }
 
-function addSegmented(group, items, activeValue, onPick) {
+function addSegmented(group, id, label, items, activeValue, onPick) {
   const wrap = el('div', 'seg');
   const buttons = [];
+  const setUi = (v) => {
+    state[id] = Number(v);
+    buttons.forEach((b) => b.classList.toggle('active', Number(b.dataset.value) === Number(v)));
+  };
+  const commit = (v) => {
+    setUi(v);
+    onPick(v);
+  };
   for (const item of items) {
     const btn = el('button', null, item.label);
     btn.type = 'button';
     btn.dataset.value = String(item.value);
-    btn.addEventListener('click', () => {
-      buttons.forEach((b) => b.classList.toggle('active', b === btn));
-      onPick(item.value);
-    });
+    btn.addEventListener('click', () => commit(item.value));
     buttons.push(btn);
     wrap.appendChild(btn);
   }
   buttons.forEach((b) => b.classList.toggle('active', Number(b.dataset.value) === activeValue));
   group.appendChild(wrap);
+  paramMeta[id] = {
+    id,
+    label,
+    kind: 'discrete',
+    options: items,
+    setUi,
+    commit,
+  };
   return buttons;
 }
 
 /* ----- OSC -------------------------------------------------------- */
 const osc = addGroup('OSCILLATOR');
-addSegmented(osc, WAVES, state[P_WAVEFORM], (value) => {
+addSegmented(osc, P_WAVEFORM, 'WAVEFORM', WAVES, state[P_WAVEFORM], (value) => {
   state[P_WAVEFORM] = value;
   applyParam(P_WAVEFORM);
 });
@@ -189,7 +219,7 @@ addSlider(filt, {
   id: P_MOD_WHEEL, label: 'MOD → CUTOFF', min: 0, max: 100, step: 1,
   format: (v) => `${v}%`,
 });
-addSegmented(filt, [
+addSegmented(filt, P_FILTER_MODE, 'FILTER MODE', [
   { value: 0, label: 'LOW PASS' },
   { value: 1, label: 'BAND PASS' },
   { value: 2, label: 'HIGH PASS' },
@@ -205,7 +235,7 @@ addSlider(out, {
   id: P_VOLUME, label: 'VOLUME', min: 0, max: 15, step: 1,
   format: (v) => String(v),
 });
-addSegmented(out, [
+addSegmented(out, P_MODEL, 'CHIP MODEL', [
   { value: 0, label: 'MOS 6581' },
   { value: 1, label: 'MOS 8580' },
 ], state[P_MODEL], (value) => {
@@ -213,7 +243,7 @@ addSegmented(out, [
   clearPressedState();
   applyParam(P_MODEL);
 });
-addSegmented(out, [
+addSegmented(out, P_QUALITY, 'QUALITY', [
   { value: 0, label: 'FAST' },
   { value: 1, label: 'INTERP' },
   { value: 2, label: 'HQ' },
@@ -331,20 +361,244 @@ function panic() {
 $('#panic').addEventListener('click', panic);
 window.addEventListener('blur', panic);
 
+/* ------------------------------------------------------------------ */
+/*  MIDI mapping / learn                                              */
+/* ------------------------------------------------------------------ */
+const MAP_KEY = 'resid.midiMap.v1';
+let mappings = {};
+let learnParam = null;
+const ccLastValue = new Map();
+
+function loadMappings() {
+  try {
+    const raw = localStorage.getItem(MAP_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    for (const [id, m] of Object.entries(data)) {
+      const paramId = Number(id);
+      if (!paramMeta[paramId] || !m) continue;
+      if (m.type !== 'cc' && m.type !== 'note') continue;
+      if (!Number.isInteger(m.number) || m.number < 0 || m.number > 127) continue;
+      mappings[paramId] = {
+        type: m.type,
+        number: m.number,
+        mode: m.mode === 'step' ? 'step' : 'abs',
+      };
+    }
+  } catch (err) {
+    console.warn('MIDI map load:', err);
+  }
+}
+
+function saveMappings() {
+  try {
+    localStorage.setItem(MAP_KEY, JSON.stringify(mappings));
+  } catch (err) {
+    console.warn('MIDI map save:', err);
+  }
+}
+
+function findMapping(type, number) {
+  for (const [id, m] of Object.entries(mappings)) {
+    if (m.type === type && m.number === number) return { id: Number(id), ...m };
+  }
+  return null;
+}
+
+function bindMapping(paramId, type, number) {
+  for (const [id, m] of Object.entries(mappings)) {
+    if (m.type === type && m.number === number && Number(id) !== paramId) {
+      delete mappings[id];
+    }
+  }
+  const discrete = paramMeta[paramId].kind === 'discrete';
+  mappings[paramId] = {
+    type,
+    number,
+    mode: discrete && type === 'note' ? 'step' : 'abs',
+  };
+  learnParam = null;
+  saveMappings();
+  renderMapPanel();
+}
+
+function applyMapped(paramId, value, type) {
+  const meta = paramMeta[paramId];
+  const mapping = mappings[paramId];
+  if (!meta || !mapping) return;
+
+  if (meta.kind === 'continuous') {
+    if (type === 'cc') {
+      let v = meta.min + (value / 127) * (meta.max - meta.min);
+      v = Math.round((v - meta.min) / meta.step) * meta.step + meta.min;
+      v = Math.min(meta.max, Math.max(meta.min, v));
+      meta.commit(Number(v.toFixed(6)));
+    } else {
+      let v = state[paramId] + meta.step;
+      if (v > meta.max) v = meta.min;
+      meta.commit(Number(v.toFixed(6)));
+    }
+    return;
+  }
+
+  const n = meta.options.length;
+  if (type === 'note' || mapping.mode === 'step') {
+    if (type === 'cc') {
+      const key = `cc:${mapping.number}`;
+      const last = ccLastValue.get(key);
+      ccLastValue.set(key, value);
+      // Cycle only on a rising edge; knobs in STEP mode step once per turn.
+      if (!(value >= 64 && last !== value)) return;
+    }
+    const idx = Math.max(0, meta.options.findIndex(
+      (o) => Number(o.value) === Number(state[paramId])
+    ));
+    meta.commit(meta.options[(idx + 1) % n].value);
+  } else {
+    const idx = Math.min(n - 1, Math.max(0, Math.round((value / 127) * (n - 1))));
+    meta.commit(meta.options[idx].value);
+  }
+}
+
+const MAP_ORDER = [
+  P_WAVEFORM, P_PW, P_PWM_RATE, P_PWM_DEPTH,
+  P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE,
+  P_CUTOFF, P_RESONANCE, P_MOD_WHEEL, P_FILTER_MODE,
+  P_VOLUME, P_MODEL, P_QUALITY,
+];
+
+function renderMapPanel() {
+  const list = $('#map-list');
+  if (!list) return;
+  list.innerHTML = '';
+
+  for (const id of MAP_ORDER) {
+    const meta = paramMeta[id];
+    if (!meta) continue;
+    const row = el('div', 'map-row');
+    if (learnParam === meta.id) row.classList.add('learning');
+
+    row.appendChild(el('span', 'map-name', meta.label));
+    const bind = el('div', 'map-bind');
+    const mapping = mappings[meta.id];
+
+    if (mapping) {
+      bind.appendChild(el('span', 'map-badge',
+        `${mapping.type === 'cc' ? 'CC' : 'NOTE'} ${mapping.number}`));
+
+      if (meta.kind === 'discrete' && mapping.type === 'cc') {
+        const modeBtn = el('button', 'map-small', mapping.mode === 'step' ? 'STEP' : 'ABS');
+        modeBtn.type = 'button';
+        modeBtn.title = 'ABS — значение CC, STEP — переключение по нажатию';
+        modeBtn.addEventListener('click', () => {
+          mapping.mode = mapping.mode === 'step' ? 'abs' : 'step';
+          saveMappings();
+          renderMapPanel();
+        });
+        bind.appendChild(modeBtn);
+      }
+
+      const clearBtn = el('button', 'map-small map-clear-one', '×');
+      clearBtn.type = 'button';
+      clearBtn.title = 'Убрать маппинг';
+      clearBtn.addEventListener('click', () => {
+        delete mappings[meta.id];
+        saveMappings();
+        renderMapPanel();
+      });
+      bind.appendChild(clearBtn);
+    } else {
+      bind.appendChild(el('span', 'map-empty', '—'));
+    }
+
+    const learnBtn = el('button', 'map-small learn',
+      learnParam === meta.id ? 'ЖДУ…' : 'LEARN');
+    learnBtn.type = 'button';
+    if (learnParam === meta.id) learnBtn.classList.add('armed');
+    learnBtn.addEventListener('click', () => {
+      learnParam = learnParam === meta.id ? null : meta.id;
+      renderMapPanel();
+    });
+    bind.appendChild(learnBtn);
+
+    row.appendChild(bind);
+    list.appendChild(row);
+  }
+
+  const count = Object.keys(mappings).length;
+  $('#map-status').textContent = learnParam !== null
+    ? `${paramMeta[learnParam].label}: двигай крутилку или жми кнопку`
+    : (count ? `${count} mapped` : 'нажми LEARN у параметра');
+  $('#map-open').textContent = count ? `MAP ${count}` : 'MAP';
+  $('#map-open').classList.toggle('has-map', count > 0);
+}
+
+const mapOverlay = $('#map-overlay');
+
+function openMap() {
+  mapOverlay.classList.remove('hidden');
+  renderMapPanel();
+}
+
+function closeMap() {
+  mapOverlay.classList.add('hidden');
+  learnParam = null;
+}
+
+$('#map-open').addEventListener('click', () => {
+  if (mapOverlay.classList.contains('hidden')) openMap();
+  else closeMap();
+});
+$('#map-close').addEventListener('click', closeMap);
+mapOverlay.addEventListener('click', (e) => {
+  if (e.target === mapOverlay) closeMap();
+});
+$('#map-clear').addEventListener('click', () => {
+  mappings = {};
+  learnParam = null;
+  saveMappings();
+  renderMapPanel();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !mapOverlay.classList.contains('hidden')) closeMap();
+});
+
+loadMappings();
+renderMapPanel();
+
 function handleMidi(event) {
   const data = event.data;
   if (!data || data.length < 2) return;
   const cmd = data[0] & 0xf0;
+  const isNoteOn = cmd === 0x90 && data[2] > 0;
+  const isNoteOff = cmd === 0x80 || (cmd === 0x90 && data[2] === 0);
 
-  if (cmd === 0x90 && data[2] > 0) {
-    press(data[1], data[2]);
-  } else if (cmd === 0x80 || (cmd === 0x90 && data[2] === 0)) {
-    release(data[1]);
-  } else if (cmd === 0xe0) {
-    const bend = (((data[2] << 7) | data[1]) - 8192) / 8192 * 2;
-    if (module) module._sid_pitch_bend(bend);
-  } else if (cmd === 0xb0) {
-    const cc = data[1], value = data[2];
+  if (learnParam !== null) {
+    if (cmd === 0xb0) {
+      const learned = learnParam;
+      bindMapping(learned, 'cc', data[1]);
+      applyMapped(learned, data[2], 'cc');
+      return;
+    }
+    if (isNoteOn) {
+      bindMapping(learnParam, 'note', data[1]);
+      return;
+    }
+    if (isNoteOff) return;
+  }
+
+  if (cmd === 0xb0) {
+    const cc = data[1];
+    const value = data[2];
+    if (cc === 120 || cc === 123) {
+      panic();
+      return;
+    }
+    const mapped = findMapping('cc', cc);
+    if (mapped) {
+      applyMapped(mapped.id, value, 'cc');
+      return;
+    }
     if (cc === 1) {
       state[P_MOD_WHEEL] = Math.round(value / 127 * 100);
       if (uiUpdaters[P_MOD_WHEEL]) uiUpdaters[P_MOD_WHEEL](state[P_MOD_WHEEL]);
@@ -353,9 +607,29 @@ function handleMidi(event) {
       const down = value >= 64;
       if (sustainDown && !down) pedalUp();
       sustainDown = down;
-    } else if (cc === 120 || cc === 123) {
-      panic();
     }
+    return;
+  }
+
+  if (isNoteOn) {
+    const mapped = findMapping('note', data[1]);
+    if (mapped) {
+      applyMapped(mapped.id, data[2], 'note');
+      return;
+    }
+    press(data[1], data[2]);
+    return;
+  }
+
+  if (isNoteOff) {
+    if (findMapping('note', data[1])) return;
+    release(data[1]);
+    return;
+  }
+
+  if (cmd === 0xe0) {
+    const bend = (((data[2] << 7) | data[1]) - 8192) / 8192 * 2;
+    if (module) module._sid_pitch_bend(bend);
   }
 }
 
@@ -447,7 +721,7 @@ let octaveShift = 0;
 const keyboardNotes = new Set();
 
 window.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (e.code === 'KeyZ') {
     octaveShift = Math.max(-12, octaveShift - 12);
     return;
@@ -628,6 +902,9 @@ window.__resid = {
   get module() { return module; },
   get ctx() { return ctx; },
   get analyser() { return analyser; },
+  get state() { return state; },
+  get mappings() { return mappings; },
+  midi(data) { handleMidi({ data }); },
 };
 
 /* draw an idle line before audio starts */

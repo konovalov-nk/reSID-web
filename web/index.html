@@ -16,6 +16,7 @@
     <div class="toolbar">
       <span id="midi-dot" class="dot" title="MIDI"></span>
       <select id="midi-select" title="MIDI input"><option value="">MIDI: —</option></select>
+      <button id="map-open" class="ghost" title="MIDI mapping">MAP</button>
       <button id="panic" class="ghost" title="All notes off">PANIC</button>
     </div>
   </header>
@@ -54,6 +55,24 @@
     <span>reSID © Dag Lem · GPL-2.0+</span>
     <span id="status">звук выключен</span>
   </footer>
+</div>
+
+<div id="map-overlay" class="map-overlay hidden">
+  <div class="map-card">
+    <div class="map-head">
+      <span>MIDI MAPPING</span>
+      <button id="map-close" class="map-x" type="button" title="Закрыть">×</button>
+    </div>
+    <p class="map-intro">
+      Нажми <b>LEARN</b> у параметра, затем двинь ручку или нажми кнопку
+      на MIDI-клавиатуре. Назначения сохраняются в браузере.
+    </p>
+    <div id="map-list"></div>
+    <div class="map-foot">
+      <button id="map-clear" class="ghost" type="button">CLEAR ALL</button>
+      <span id="map-status" class="map-status"></span>
+    </div>
+  </div>
 </div>
 
 <div id="overlay">

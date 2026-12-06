@@ -15,6 +15,7 @@ Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 - shared resonant filter, LP/BP/HP/off, 6581 or 8580 model
 - PWM LFO, pitch bend, mod wheel → filter cutoff
 - Web MIDI input (auto-selects KONTROL / KOMPLETE keyboards) and computer keyboard
+- MIDI learn: map knobs (CC) and buttons (notes) to any parameter, saved in the browser
 - oscilloscope + live voice display
 
 ## Run locally
@@ -38,6 +39,24 @@ Play the MIDI keyboard, or use `A W S E D F T G Y H U J K`
 On Linux a DAW (Bitwig, Ardour, …) may hold the ALSA MIDI device
 exclusively. Chrome then lists only `Midi Through Port-0`. Close the DAW or
 release its MIDI input and reload the page. The computer keyboard always works.
+
+## MIDI mapping
+
+![MIDI mapping](docs/mapping.png)
+
+Click **MAP** in the header, press **LEARN** next to a parameter, then move a
+knob or press a button on the controller. Mappings are stored in
+`localStorage`, so they survive reloads. Both CC and note messages are
+supported.
+
+For discrete parameters (waveform, filter mode, chip model, quality) a CC
+mapping can work in two modes:
+
+- **ABS** — the CC value selects an option across its range (good for knobs);
+- **STEP** — each press advances to the next option (good for buttons).
+
+Note messages always use **STEP**. Clear one mapping with `×` or everything
+with **CLEAR ALL**.
 
 ## Build
 
