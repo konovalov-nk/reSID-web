@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reSID — web synth</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">reSID</div>
+      <div class="sub">web synth <span>· 6581 / 8580</span></div>
+    </div>
+    <div class="toolbar">
+      <span id="midi-dot" class="dot" title="MIDI"></span>
+      <select id="midi-select" title="MIDI input"><option value="">MIDI: —</option></select>
+      <button id="preset-open" class="ghost" title="Sound presets">PRESETS</button>
+      <button id="map-open" class="ghost" title="MIDI mapping">MAP</button>
+      <button id="panic" class="ghost" title="All notes off">PANIC</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="panel piano-panel">
+        <div class="panel-head">
+          <span>KEYBOARD</span>
+          <span id="note-readout" class="readout">—</span>
+        </div>
+        <div id="piano" class="piano"></div>
+        <div class="hint">
+          MIDI-клава работает сама · компьютер: <b>A W S E D F T G Y H U J K</b> · октава: <b>Z / X</b><br>
+          если MIDI-клавы не видно — закрой DAW, которая захватила устройство (например, Bitwig)
+        </div>
+      </div>
+
+      <div class="panel scope-panel">
+        <div class="panel-head">
+          <span>WAVEFORM</span>
+          <div class="voices" id="voices"></div>
+        </div>
+        <canvas id="scope"></canvas>
+      </div>
+    </section>
+
+    <section class="panel controls" id="controls"></section>
+  </main>
+
+  <section class="panel song-panel" id="song">
+    <div class="panel-head song-head">
+      <span>SEQUENCER</span>
+      <div class="transport">
+        <button id="seq-play" class="transport-btn" type="button">▶ PLAY</button>
+        <label class="mini-control">BPM <input id="seq-bpm" type="number" min="40" max="240" step="1" value="120"></label>
+        <label class="mini-check"><input id="seq-loop" type="checkbox" checked> LOOP</label>
+        <button id="seq-chain" class="ghost chain-btn" type="button" title="Играть слоты A→B→C→D">CHAIN</button>
+        <button id="seq-record" class="ghost rec-btn" type="button" title="Записать выход в WAV">● REC WAV</button>
+        <span id="seq-position" class="readout">1 / 16</span>
+      </div>
+    </div>
+
+    <div class="seq-toolbar">
+      <div class="seg seq-slots" id="seq-slots">
+        <button type="button" data-slot="0" class="active">A</button>
+        <button type="button" data-slot="1">B</button>
+        <button type="button" data-slot="2">C</button>
+        <button type="button" data-slot="3">D</button>
+      </div>
+      <label class="mini-control">STEPS
+        <select id="seq-steps">
+          <option value="16">16</option>
+          <option value="32">32</option>
+          <option value="64">64</option>
+        </select>
+      </label>
+      <button id="seq-import" class="ghost" type="button">IMPORT MIDI</button>
+      <button id="seq-export" class="ghost" type="button">EXPORT MIDI</button>
+      <button id="seq-clear" class="ghost" type="button">CLEAR</button>
+      <span id="seq-status" class="seq-status">слот A пуст</span>
+      <input id="seq-file" type="file" accept=".mid,.midi,audio/midi" hidden>
+    </div>
+
+    <div class="gen-inline">
+      <span class="gen-inline-title">GENERATE</span>
+      <label class="mini-control">KEY <select id="gen-key"></select></label>
+      <label class="mini-control">SCALE <select id="gen-scale"></select></label>
+      <label class="mini-control">PROGRESSION <select id="gen-progression"></select></label>
+      <label class="mini-control">PATTERN <select id="gen-pattern"></select></label>
+      <label class="mini-control">BARS
+        <select id="gen-bars">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="4" selected>4</option>
+        </select>
+      </label>
+      <label class="mini-control">SEED <input id="gen-seed" type="number" min="1" max="999999" value="42"></label>
+      <button id="seq-generate" class="ghost" type="button">REPLACE SLOT</button>
+      <button id="gen-download" class="ghost" type="button">REPLACE + .MID</button>
+    </div>
+
+    <div class="seq-scroll" id="seq-scroll">
+      <canvas id="seq-canvas"></canvas>
+    </div>
+
+    <div class="backing-row">
+      <span class="backing-title">BACKING</span>
+      <label class="file-button ghost">LOAD AUDIO
+        <input id="backing-file" type="file" accept="audio/*" hidden>
+      </label>
+      <span id="backing-name" class="backing-name">—</span>
+      <button id="backing-play" class="ghost" type="button" title="Play backing">▶</button>
+      <button id="backing-stop" class="ghost" type="button" title="Stop backing">■</button>
+      <label class="mini-check"><input id="backing-loop" type="checkbox" checked> LOOP</label>
+      <label class="mini-check"><input id="backing-sync" type="checkbox" checked> SYNC</label>
+      <label class="mini-control">VOL <input id="backing-volume" type="range" min="0" max="100" value="80"></label>
+    </div>
+  </section>
+
+  <footer>
+    <span>reSID © Dag Lem · GPL-2.0+</span>
+    <span id="status">звук выключен</span>
+  </footer>
+</div>
+
+<div id="preset-overlay" class="map-overlay hidden">
+  <div class="map-card preset-card">
+    <div class="map-head">
+      <span>SOUND PRESETS</span>
+      <button id="preset-close" class="map-x" type="button" title="Закрыть">×</button>
+    </div>
+    <div class="preset-save">
+      <input id="preset-name" maxlength="32" placeholder="имя пресета">
+      <button id="preset-save" class="ghost" type="button">SAVE CURRENT</button>
+    </div>
+    <div id="preset-list"></div>
+    <div class="map-foot">
+      <span id="preset-status" class="map-status">factory + user presets</span>
+    </div>
+  </div>
+</div>
+
+<div id="map-overlay" class="map-overlay hidden">
+  <div class="map-card">
+    <div class="map-head">
+      <span>MIDI MAPPING</span>
+      <button id="map-close" class="map-x" type="button" title="Закрыть">×</button>
+    </div>
+    <p class="map-intro">
+      Нажми <b>LEARN</b> у параметра, затем двинь ручку или нажми кнопку
+      на MIDI-клавиатуре. Назначения сохраняются в браузере.<br>
+      <b>S61 PRESET</b> — CC14–29 на крутилки, CC112–118 на верхние тогглы.
+      Подписи для экрана: <a href="https://raw.githubusercontent.com/konovalov-nk/reSID-web/main/s61/reSID-web-synth.kmt"
+        target="_blank" rel="noopener">reSID-web-synth.kmt</a>
+    </p>
+    <div id="map-list"></div>
+    <div class="map-foot">
+      <div class="map-actions">
+        <button id="map-preset" class="ghost" type="button"
+          title="CC14–29 на ручки, CC112–118 на тогглы">S61 PRESET</button>
+        <button id="map-clear" class="ghost" type="button">CLEAR ALL</button>
+      </div>
+      <span id="map-status" class="map-status"></span>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="overlay-card">
+    <div class="overlay-logo">reSID</div>
+    <p>Настоящий эмулятор SID в браузере.<br>Три голоса, фильтр, ADSR и Web MIDI.</p>
+    <button id="start">ВКЛЮЧИТЬ ЗВУК</button>
+    <div class="overlay-hint">Chrome спросит доступ к MIDI-устройствам</div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
