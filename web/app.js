@@ -864,7 +864,9 @@ async function boot() {
   startButton.textContent = 'ЗАГРУЗКА…';
 
   try {
-    module = await createReSID();
+    module = await createReSID({
+      locateFile: (path) => (path.endsWith('.wasm') ? `${path}?v=110` : path),
+    });
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       sampleRate: 48000,
       latencyHint: 'interactive',

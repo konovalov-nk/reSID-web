@@ -59,6 +59,8 @@ polyphony) a CC mapping can work in two modes:
 Note messages always use **STEP**. Clear one mapping with `×` or everything
 with **CLEAR ALL**.
 
+Changing polyphony drops currently sounding notes.
+
 ### Kontrol S61 MK3 preset
 
 Press **S61 PRESET** in the mapping panel to load a ready-made layout:
