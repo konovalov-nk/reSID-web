@@ -12,12 +12,25 @@ Dag Lem's MOS 6581/8580 emulator, compiled to WebAssembly.
 - real SID emulation in the browser (reSID 1.0-pre1, WebAssembly)
 - 3 / 6 / 9 / 12 voices (1–4 SID instances) with voice stealing, per-voice ADSR and velocity-sensitive sustain
 - saw / triangle / pulse / noise and combined waveforms
+- CLEAN/RAW mode for 6581 combined waveforms (see below)
 - shared resonant filter, LP/BP/HP/off, 6581 or 8580 model
 - PWM LFO, pitch bend, mod wheel → filter cutoff
 - Web MIDI input (auto-selects KONTROL / KOMPLETE keyboards) and computer keyboard
 - MIDI learn: map knobs (CC) and buttons (notes) to any parameter, multiple controls per parameter, saved in the browser
-- built-in **Kontrol S61 preset**: CC14–21 → filter + envelope, CC22–29 → the rest, CC112–117 → switches
+- built-in **Kontrol S61 preset**: CC14–21 → filter + envelope, CC22–29 → the rest, CC112–118 → switches
 - oscilloscope + live voice display
+
+## Why are 6581 combined waveforms quiet?
+
+On a real MOS 6581, combined waveforms are not samples added together: they
+are an analog network, and some combinations cancel each other out. At 50%
+pulse width `SAW+PULSE` and `ALL3` are nearly silent, and `TRI+SAW` is about
+10× quieter than a plain saw. reSID reproduces this faithfully.
+
+The synth defaults to **CLEAN 8580** for combined waveforms on the 6581: it
+uses the 8580 waveform tables while keeping the 6581 filter and envelope.
+Switch to **6581 RAW** in the oscillator panel for the original behavior, or
+choose the MOS 8580 chip model. Pulse width also affects the raw levels.
 
 ## Run locally
 
@@ -69,8 +82,8 @@ Press **S61 PRESET** in the mapping panel to load a ready-made layout:
 | --- | --- |
 | Knobs CC14–21 | cutoff, resonance, attack, decay, sustain, release, pulse width, volume |
 | Knobs CC22–29 | PWM rate, PWM depth, mod→cutoff, waveform, filter mode, chip model, polyphony, quality |
-| Top toggles CC112–117 | waveform cycle, filter mode, chip model, quality, polyphony, mute |
-| CC118–119 | free for your own mappings |
+| Top toggles CC112–118 | waveform cycle, filter mode, chip model, quality, polyphony, mute, CLEAN/RAW |
+| CC119 | free for your own mappings |
 
 ## Build
 

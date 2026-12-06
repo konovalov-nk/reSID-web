@@ -37,7 +37,8 @@ enum Param {
   P_PWM_DEPTH,
   P_QUALITY,       // 0 fast, 1 interpolate, 2 resample
   P_MOD_WHEEL,
-  P_POLYPHONY      // 3, 6, 9 or 12 voices
+  P_POLYPHONY,     // 3, 6, 9 or 12 voices
+  P_COMBO_FIX      // 6581 combined waves: 1 = use 8580 wave tables
 };
 
 struct SynthVoice {
@@ -64,9 +65,22 @@ struct Params {
   int quality = 2;       // resample
   double mod_wheel = 0.0;
   int polyphony = 6;
+  bool combo_fix = true;
 };
 
-SID sids[MAX_SIDS];
+// Give the wrapper access to the waveform generator so that combined
+// waveforms on the 6581 can optionally use the cleaner 8580 tables while
+// keeping the 6581 filter and envelope.
+class SynthSID : public SID {
+public:
+  void set_wave_model(chip_model model)
+  {
+    for (int i = 0; i < 3; i++)
+      voice[i].wave.set_chip_model(model);
+  }
+};
+
+SynthSID sids[MAX_SIDS];
 Params params;
 SynthVoice voices[MAX_VOICES];
 short outbuf[MAX_FRAMES];
@@ -149,6 +163,7 @@ void apply_filter()
 
   for (int c = 0; c < chip_count; c++) {
     SID& chip = sids[c];
+    chip.enable_filter(params.filter_mode != 3);
     chip.write(0x15, cutoff & 0x07);
     chip.write(0x16, (cutoff >> 3) & 0xff);
     chip.write(0x17, (params.resonance << 4) | 0x07); // route all 3 voices
@@ -165,10 +180,22 @@ void apply_quality()
     sids[c].set_sampling_parameters(PAL_CLOCK, m, sample_rate);
 }
 
+void apply_wave_model()
+{
+  int idx = (params.waveform >> 4) & 0x07;
+  bool combined = idx == 3 || idx == 5 || idx == 6 || idx == 7;
+  chip_model model = params.model ? MOS8580 : MOS6581;
+  if (params.model == MOS6581 && params.combo_fix && combined)
+    model = MOS8580; // clean combined waves, 6581 filter/envelope retained
+  for (int c = 0; c < MAX_SIDS; c++)
+    sids[c].set_wave_model(model);
+}
+
 void apply_all()
 {
   apply_quality();
   apply_filter();
+  apply_wave_model();
   update_pwm();
   for (int v = 0; v < chip_count * 3; v++) {
     write_control(v);
@@ -314,6 +341,7 @@ void sid_set_param(int id, double value)
   switch (id) {
   case P_WAVEFORM:
     params.waveform = (int)value & 0xf0;
+    apply_wave_model();
     for (int v = 0; v < chip_count * 3; v++)
       write_control(v);
     break;
@@ -387,6 +415,10 @@ void sid_set_param(int id, double value)
   case P_POLYPHONY:
     set_polyphony(clamp_int((int)value, 3, MAX_VOICES));
     break;
+  case P_COMBO_FIX:
+    params.combo_fix = value >= 0.5;
+    apply_wave_model();
+    break;
   default:
     break;
   }
@@ -441,7 +473,7 @@ int sid_voice_count()
 
 int sid_version()
 {
-  return 110;
+  return 120;
 }
 
 } // extern "C"

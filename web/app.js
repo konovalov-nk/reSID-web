@@ -6,7 +6,7 @@ import createReSID from './resid.js';
 const P_WAVEFORM = 0, P_PW = 1, P_ATTACK = 2, P_DECAY = 3, P_SUSTAIN = 4,
       P_RELEASE = 5, P_CUTOFF = 6, P_RESONANCE = 7, P_VOLUME = 8,
       P_FILTER_MODE = 9, P_MODEL = 10, P_PWM_RATE = 11, P_PWM_DEPTH = 12,
-      P_QUALITY = 13, P_MOD_WHEEL = 14, P_POLYPHONY = 15;
+      P_QUALITY = 13, P_MOD_WHEEL = 14, P_POLYPHONY = 15, P_COMBO_FIX = 16;
 const MAX_VOICES = 12;
 
 const WAVES = [
@@ -45,6 +45,7 @@ const state = {
   [P_QUALITY]: 2,
   [P_MOD_WHEEL]: 0,
   [P_POLYPHONY]: 6,
+  [P_COMBO_FIX]: 1,
 };
 
 let module = null;
@@ -178,6 +179,14 @@ const osc = addGroup('OSCILLATOR');
 addSegmented(osc, P_WAVEFORM, 'WAVEFORM', WAVES, state[P_WAVEFORM], (value) => {
   state[P_WAVEFORM] = value;
   applyParam(P_WAVEFORM);
+});
+osc.appendChild(el('div', 'mini-label', '6581 COMBINED WAVES'));
+addSegmented(osc, P_COMBO_FIX, 'COMBINED WAVES', [
+  { value: 1, label: 'CLEAN 8580' },
+  { value: 0, label: '6581 RAW' },
+], state[P_COMBO_FIX], (value) => {
+  state[P_COMBO_FIX] = value;
+  applyParam(P_COMBO_FIX);
 });
 addSlider(osc, {
   id: P_PW, label: 'PULSE WIDTH', min: 2, max: 98, step: 1,
@@ -543,6 +552,7 @@ const S61_PRESET = [
   [P_QUALITY, 'cc', 115, 'step'],
   [P_POLYPHONY, 'cc', 116, 'step'],
   [P_VOLUME, 'cc', 117, 'abs'], // mute button (0 / 15)
+  [P_COMBO_FIX, 'cc', 118, 'step'], // 6581 CLEAN / RAW
 ];
 
 function applyS61Preset() {
@@ -561,7 +571,7 @@ function applyS61Preset() {
 }
 
 const MAP_ORDER = [
-  P_WAVEFORM, P_PW, P_PWM_RATE, P_PWM_DEPTH,
+  P_WAVEFORM, P_COMBO_FIX, P_PW, P_PWM_RATE, P_PWM_DEPTH,
   P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE,
   P_CUTOFF, P_RESONANCE, P_MOD_WHEEL, P_FILTER_MODE,
   P_VOLUME, P_POLYPHONY, P_MODEL, P_QUALITY,
@@ -865,7 +875,7 @@ async function boot() {
 
   try {
     module = await createReSID({
-      locateFile: (path) => (path.endsWith('.wasm') ? `${path}?v=110` : path),
+      locateFile: (path) => (path.endsWith('.wasm') ? `${path}?v=120` : path),
     });
     ctx = new (window.AudioContext || window.webkitAudioContext)({
       sampleRate: 48000,

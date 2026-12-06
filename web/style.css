@@ -255,6 +255,13 @@ main {
 
 .control { margin-bottom: 13px; }
 
+.mini-label {
+  margin: 2px 0 6px;
+  color: #59617a;
+  font-size: 9px;
+  letter-spacing: .14em;
+}
+
 .control-top {
   display: flex;
   justify-content: space-between;
