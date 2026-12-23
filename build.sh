@@ -43,7 +43,7 @@ em++ -O3 -std=c++17 \
   "$HERE/src/sid_synth.cpp" \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createReSID \
   -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
-  -sEXPORTED_FUNCTIONS='["_sid_init","_sid_note_on","_sid_note_off","_sid_all_notes_off","_sid_pitch_bend","_sid_set_param","_sid_render","_sid_voice_note","_sid_version"]' \
+  -sEXPORTED_FUNCTIONS='["_sid_init","_sid_note_on","_sid_note_off","_sid_all_notes_off","_sid_pitch_bend","_sid_set_param","_sid_render","_sid_render_cycles","_sid_render_count","_sid_voice_note","_sid_version","_sid_write","_sid_read","_sid_set_model","_sid_set_raw_mode","_sid_set_filter_bias","_sid_set_passband"]' \
   -sEXPORTED_RUNTIME_METHODS='["HEAP16"]' \
   -o "$HERE/web/resid.js"
 

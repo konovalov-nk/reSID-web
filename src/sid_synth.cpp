@@ -66,6 +66,7 @@ struct Params {
   double mod_wheel = 0.0;
   int polyphony = 6;
   bool combo_fix = true;
+  double passband = -1;  // resampling FIR passband Hz; -1 = reSID default
 };
 
 // Give the wrapper access to the waveform generator so that combined
@@ -92,6 +93,9 @@ double current_bend = 0.0;
 double mix_gain = 1.0;
 int chip_count = 2;
 int age_counter = 0;
+int raw_mode = 0; // 1 = raw register bus in use; wrapper must not rewrite regs
+int g_render_samples = 0; // samples written by the last sid_render_cycles()
+double g_filter_bias_mV = 0.0; // last value passed to sid_set_filter_bias()
 
 void update_pwm();
 
@@ -177,7 +181,7 @@ void apply_quality()
   if (params.quality == 0) m = SAMPLE_FAST;
   else if (params.quality == 1) m = SAMPLE_INTERPOLATE;
   for (int c = 0; c < MAX_SIDS; c++)
-    sids[c].set_sampling_parameters(PAL_CLOCK, m, sample_rate);
+    sids[c].set_sampling_parameters(PAL_CLOCK, m, sample_rate, params.passband);
 }
 
 void apply_wave_model()
@@ -208,6 +212,7 @@ void apply_all()
 
 void update_pwm()
 {
+  if (raw_mode) return; // PSID/tracker raw-bus mode: never touch registers
   pwm_phase += 2.0 * M_PI * params.pwm_rate * LFO_CHUNK / sample_rate;
   if (pwm_phase > 2.0 * M_PI) pwm_phase -= 2.0 * M_PI;
   double pw = params.pw + params.pwm_depth * std::sin(pwm_phase);
@@ -451,12 +456,77 @@ short* sid_render(int frames)
   }
 
   for (int i = 0; i < frames; i++) {
-    double v = mixbuf[i] * mix_gain;
+    // Raw-bus mode bypasses the wrapper's chip pooling, so the caller owns
+    // the output level: no 1/sqrt(chips) normalization (a single raw chip
+    // would otherwise be attenuated by the pooled-synth mix gain).
+    double v = mixbuf[i] * (raw_mode ? 1.0 : mix_gain);
     if (v > 32767.0) v = 32767.0;
     else if (v < -32768.0) v = -32768.0;
     outbuf[i] = (short)std::lrint(v);
   }
   return outbuf;
+}
+
+// Cycle-exact render (STRIKE HUNTER music research, SH-024 PSID pilot).
+//
+// sid_render() derives the chip's cycle budget from a sample count with a
+// small per-chunk slack, which couples "advance the chip" to "emit samples"
+// and forbids advancing by an arbitrary number of cycles. A cycle-accurate
+// PSID player (the VICE model) instead needs to interleave register writes
+// with chip clocking at true execution cycles: advance N cycles, apply the
+// write that happened at cycle N, advance again, and so on.
+//
+// sid_render_cycles() advances every chip by EXACTLY `cycles` chip cycles and
+// resamples the result into outbuf, returning the pointer. The number of
+// samples actually written is read back with sid_render_count(). Because the
+// resampler carries its fractional sample offset across calls (see
+// clock_resample), many small advances lose no audio: a segment shorter than
+// one sample advances the chip (envelopes, oscillators, write pipeline) and
+// emits 0 samples; the audio surfaces once ~cycles_per_sample accumulate.
+// Total emitted samples over a run track total cycles exactly -> no drift.
+short* sid_render_cycles(int cycles)
+{
+  if (cycles < 0)
+    cycles = 0;
+  int maxn = (int)((double)cycles * sample_rate / PAL_CLOCK) + 2;
+  if (maxn > MAX_FRAMES)
+    maxn = MAX_FRAMES;
+  for (int i = 0; i < maxn; i++)
+    mixbuf[i] = 0;
+  int total = 0;
+  if (cycles > 0) {
+    for (int c = 0; c < chip_count; c++) {
+      cycle_count delta = cycles;
+      // interleave defaults to 1 (mono: contiguous samples buf[0..n-1]).
+      // Passing 0 here would make clock_resample write every sample to buf[0].
+      int got = sids[c].clock(delta, tmpbuf, maxn);
+      for (int i = 0; i < got && i < maxn; i++) {
+        int sum = mixbuf[i] + tmpbuf[i];
+        mixbuf[i] = sum > 32767 ? 32767 : (sum < -32768 ? -32768 : sum);
+      }
+      if (got > total)
+        total = got;
+    }
+  }
+  g_render_samples = total;
+  for (int i = 0; i < total; i++) {
+    // Raw-bus mode bypasses the wrapper's chip pooling, so the caller owns
+    // the output level: no 1/sqrt(chips) normalization (a single raw chip
+    // would otherwise be attenuated by the pooled-synth mix gain).
+    double v = mixbuf[i] * (raw_mode ? 1.0 : mix_gain);
+    if (v > 32767.0)
+      v = 32767.0;
+    else if (v < -32768.0)
+      v = -32768.0;
+    outbuf[i] = (short)std::lrint(v);
+  }
+  return outbuf;
+}
+
+// Sample count written by the most recent sid_render_cycles() call.
+int sid_render_count()
+{
+  return g_render_samples;
 }
 
 int sid_voice_note(int v)
@@ -474,6 +544,81 @@ int sid_voice_count()
 int sid_version()
 {
   return 120;
+}
+
+// --- Raw bus access (STRIKE HUNTER music research, SH-024) ---------------
+// Expose the real SID register bus so tracker / PSID players can drive any
+// register of any chip and read OSC3/ENV3 back. The friendly param API above
+// stays untouched; do not mix raw writes with note_on() voice management in
+// the same session (the wrapper's voice bookkeeping does not see raw writes).
+
+void sid_write(int chip, int offset, int value)
+{
+  if (chip < 0 || chip >= chip_count) return;
+  sids[chip].write((reg8)(offset & 0x1f), (reg8)(value & 0xff));
+}
+
+int sid_read(int chip, int offset)
+{
+  if (chip < 0 || chip >= chip_count) return 0;
+  return sids[chip].read((reg8)(offset & 0x1f));
+}
+
+void sid_set_model(int chip, int model)
+{
+  if (chip < 0 || chip >= chip_count) return;
+  chip_model m = model ? MOS8580 : MOS6581;
+  sids[chip].set_chip_model(m);
+  sids[chip].set_wave_model(m);
+  // The bias is scaled per chip model (vo_N16), so re-apply it after a model
+  // switch to keep the filter operating point where the user put it.
+  sids[chip].adjust_filter_bias(g_filter_bias_mV / 1000.0);
+}
+
+// Filter DAC bias (reSID adjust_filter_bias), in millivolts, applied to every
+// chip. Models an offset in the SID's cutoff-frequency DAC path. reSID's own
+// default (never calling adjust_filter_bias) is 0 mV; VICE/vsid initialize
+// with 500 mV for the 6581. Exposed so an A/B rig can match the reference
+// emulator's filter operating point; synth mode keeps the 0 mV default.
+void sid_set_filter_bias(double mV)
+{
+  g_filter_bias_mV = mV;
+  for (int c = 0; c < MAX_SIDS; c++)
+    sids[c].adjust_filter_bias(mV / 1000.0);
+}
+
+// Resampling FIR passband in Hz, applied to every chip. Must be called before
+// rendering starts (it re-runs set_sampling_parameters, which resets the
+// resampler state). -1 restores reSID's default (20 kHz at 48 kHz sample
+// rate); VICE/vsid pass 90% of Nyquist (21.6 kHz at 48 kHz).
+void sid_set_passband(double hz)
+{
+  params.passband = hz;
+  apply_quality();
+}
+
+void sid_set_raw_mode(int on)
+{
+  raw_mode = on ? 1 : 0;
+  // Reset every chip at each mode edge. Pooled chips that the raw bus never
+  // drives must be silent during raw playback: their last synth state carries
+  // volume 15 and a resonant filter, and re-writing the filter operating point
+  // excites a ~1s decaying transient that would leak into the mix (measured:
+  // mean -17k over the first frame). A chip the raw bus does drive is rebuilt
+  // by the caller's writes from a clean state — closer to VICE, which resets
+  // the chip when a tune loads. On the way out, apply_all() restores the
+  // pooled synth's operating point so tune registers don't leak back.
+  for (int c = 0; c < MAX_SIDS; c++)
+    sids[c].reset();
+  if (raw_mode) {
+    // Stop the wrapper's voice management from fighting the raw bus.
+    for (int v = 0; v < MAX_VOICES; v++) {
+      voices[v] = SynthVoice();
+      voices[v].note = -1;
+    }
+  } else {
+    apply_all();
+  }
 }
 
 } // extern "C"
